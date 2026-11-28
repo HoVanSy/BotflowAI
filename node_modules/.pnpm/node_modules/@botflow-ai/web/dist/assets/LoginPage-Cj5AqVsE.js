@@ -1,0 +1,1 @@
+import{_ as n,c as o,a,o as r}from"./index-Btaf5qkf.js";const t={};function s(c,e){return r(),o("main",null,[...e[0]||(e[0]=[a("h1",null,"Đăng nhập",-1)])])}const _=n(t,[["render",s]]);export{_ as default};

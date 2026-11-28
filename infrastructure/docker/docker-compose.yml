@@ -1,0 +1,79 @@
+services:
+  api:
+    build:
+      context: ../../apps/api
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://botflow:botflow_dev_password@postgres:5432/botflow_ai
+      - REDIS_URL=redis://redis:6379
+      - JWT_SECRET=${JWT_SECRET}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - botflow-net
+
+  web:
+    build:
+      context: ../../apps/web
+      dockerfile: Dockerfile
+    ports:
+      - "80:80"
+    depends_on:
+      - api
+    networks:
+      - botflow-net
+
+  worker:
+    build:
+      context: ../../apps/api
+      dockerfile: Dockerfile
+    command: node dist/worker.js
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://botflow:botflow_dev_password@postgres:5432/botflow_ai
+      - REDIS_URL=redis://redis:6379
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - botflow-net
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: botflow_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: botflow
+      POSTGRES_PASSWORD: botflow_dev_password
+      POSTGRES_DB: botflow_ai
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - botflow-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: botflow_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    networks:
+      - botflow-net
+
+networks:
+  botflow-net:
+    driver: bridge
+
+volumes:
+  pgdata:
+  redisdata:
