@@ -17,7 +17,12 @@ export async function apiFetch<T = any>(
   const workspaceId = localStorage.getItem('botflow_workspace_id');
 
   const headers = new Headers(options.headers || {});
-  if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
+  const hasBody = options.body !== undefined && options.body !== null;
+  if (
+    hasBody &&
+    !headers.has('Content-Type') &&
+    !(options.body instanceof FormData)
+  ) {
     headers.set('Content-Type', 'application/json');
   }
   if (token) {

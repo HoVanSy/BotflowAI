@@ -1,9 +1,15 @@
-(function(){"use strict";async function z(e){const t=`${e.apiUrl.replace(/\/+$/,"")}/api/v1/chat/stream`,o=await fetch(t,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chatbotId:e.chatbotId,sessionId:e.sessionId,message:e.message})});if(!o.ok||!o.body){e.onError(`Không thể kết nối máy chủ (${o.status})`);return}const c=o.body.getReader(),r=new TextDecoder;let g="",p="message";for(;;){const{done:k,value:y}=await c.read();if(k)break;g+=r.decode(y,{stream:!0});const b=g.split(`
-`);g=b.pop()??"";for(const v of b){const d=v.trim();if(!d){p="message";continue}if(d.startsWith("event:")){p=d.slice(6).trim();continue}if(d.startsWith("data:")){const E=d.slice(5).trim();try{const u=JSON.parse(E);p==="token"&&typeof u.text=="string"?e.onToken(u.text):p==="done"?e.onDone(u):p==="error"&&e.onError(u.message||"Đã xảy ra lỗi khi xử lý câu hỏi")}catch{}}}}}function M(e,t){return`
+(function(){"use strict";async function L(e){const i=`${e.apiUrl.replace(/\/+$/,"")}/api/v1/chat/stream`,n=await fetch(i,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chatbotId:e.chatbotId,sessionId:e.sessionId,message:e.message})});if(!n.ok||!n.body){e.onError(`Không thể kết nối máy chủ (${n.status})`);return}const f=n.body.getReader(),r=new TextDecoder;let h="",u="message";for(;;){const{done:k,value:v}=await f.read();if(k)break;h+=r.decode(v,{stream:!0});const c=h.split(`
+`);h=c.pop()??"";for(const y of c){const p=y.trim();if(!p){u="message";continue}if(p.startsWith("event:")){u=p.slice(6).trim();continue}if(p.startsWith("data:")){const E=p.slice(5).trim();try{const m=JSON.parse(E);u==="token"&&typeof m.text=="string"?e.onToken(m.text):u==="done"?e.onDone(m):u==="error"&&e.onError(m.message||"Đã xảy ra lỗi khi xử lý câu hỏi")}catch{}}}}}function z(e,i){return`
     :host {
       all: initial;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #0f172a;
       --bf-primary: ${e};
+      --bf-surface: #ffffff;
+      --bf-canvas: #f8fafc;
+      --bf-border: #e2e8f0;
+      --bf-muted: #64748b;
+      --bf-radius: 16px;
     }
 
     * {
@@ -12,59 +18,73 @@
       padding: 0;
     }
 
+    button,
+    input {
+      font-family: inherit;
+    }
+
     .bf-container {
       position: fixed;
-      bottom: 20px;
-      ${t==="bottom-left"?"left: 20px;":"right: 20px;"}
+      bottom: max(16px, env(safe-area-inset-bottom, 16px));
+      ${i==="bottom-left"?"left: 20px;":"right: 20px;"}
       z-index: 2147483647;
       display: flex;
       flex-direction: column;
-      align-items: ${t==="bottom-left"?"flex-start":"flex-end"};
+      align-items: ${i==="bottom-left"?"flex-start":"flex-end"};
       gap: 12px;
+      max-width: calc(100vw - 32px);
     }
 
     .bf-launcher {
-      width: 56px;
-      height: 56px;
+      width: 60px;
+      height: 60px;
       border-radius: 9999px;
-      border: none;
+      border: 1px solid rgba(255, 255, 255, 0.22);
       background: var(--bf-primary);
       color: #ffffff;
       cursor: pointer;
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.18);
+      touch-action: manipulation;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.2);
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: transform 0.18s ease, box-shadow 0.18s ease;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
     }
 
     .bf-launcher:hover {
-      transform: scale(1.06);
-      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.24);
+      transform: translateY(-2px);
+      box-shadow: 0 16px 34px rgba(15, 23, 42, 0.24);
+    }
+
+    .bf-launcher:focus-visible {
+      outline: 3px solid color-mix(in srgb, var(--bf-primary) 42%, white);
+      outline-offset: 3px;
     }
 
     .bf-window {
       width: 380px;
       max-width: calc(100vw - 32px);
-      height: 540px;
-      max-height: calc(100vh - 100px);
-      background: #ffffff;
-      border-radius: 16px;
-      box-shadow: 0 20px 45px rgba(15, 23, 42, 0.18);
-      border: 1px solid #e2e8f0;
+      height: 560px;
+      max-height: calc(100dvh - 112px);
+      background: var(--bf-surface);
+      border-radius: var(--bf-radius);
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.2), 0 2px 8px rgba(15, 23, 42, 0.08);
+      border: 1px solid var(--bf-border);
       display: flex;
       flex-direction: column;
       overflow: hidden;
       opacity: 0;
       transform: translateY(12px) scale(0.98);
       pointer-events: none;
-      transition: opacity 0.2s ease, transform 0.2s ease;
+      visibility: hidden;
+      transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease;
     }
 
     .bf-window.bf-open {
       opacity: 1;
       transform: translateY(0) scale(1);
       pointer-events: auto;
+      visibility: visible;
     }
 
     .bf-header {
@@ -94,29 +114,37 @@
 
     .bf-title {
       font-size: 15px;
-      font-weight: 600;
+      font-weight: 650;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
 
     .bf-close {
-      background: rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.18);
       border: none;
       color: #ffffff;
-      width: 28px;
-      height: 28px;
-      border-radius: 8px;
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
       cursor: pointer;
+      touch-action: manipulation;
       font-size: 16px;
       line-height: 1;
       display: flex;
       align-items: center;
       justify-content: center;
+      flex-shrink: 0;
+      transition: background-color 0.15s ease;
     }
 
     .bf-close:hover {
-      background: rgba(255, 255, 255, 0.28);
+      background: rgba(255, 255, 255, 0.3);
+    }
+
+    .bf-close:focus-visible {
+      outline: 2px solid #ffffff;
+      outline-offset: 2px;
     }
 
     .bf-messages {
@@ -126,24 +154,24 @@
       display: flex;
       flex-direction: column;
       gap: 12px;
-      background: #f8fafc;
+      background: var(--bf-canvas);
     }
 
     .bf-msg {
       max-width: 84%;
       padding: 10px 14px;
-      border-radius: 14px;
+      border-radius: 16px;
       font-size: 14px;
       line-height: 1.5;
-      word-wrap: break-word;
+      overflow-wrap: anywhere;
       white-space: pre-wrap;
     }
 
     .bf-msg-assistant {
       align-self: flex-start;
-      background: #ffffff;
+      background: var(--bf-surface);
       color: #0f172a;
-      border: 1px solid #e2e8f0;
+      border: 1px solid var(--bf-border);
       border-bottom-left-radius: 4px;
     }
 
@@ -159,31 +187,35 @@
       padding-top: 6px;
       border-top: 1px dashed #cbd5e1;
       font-size: 11px;
-      color: #64748b;
+      color: var(--bf-muted);
     }
 
     .bf-form {
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 12px;
-      background: #ffffff;
-      border-top: 1px solid #e2e8f0;
+      padding: 14px;
+      background: var(--bf-surface);
+      border-top: 1px solid var(--bf-border);
     }
 
     .bf-input {
       flex: 1;
+      min-width: 0;
+      min-height: 44px;
       border: 1px solid #cbd5e1;
       border-radius: 10px;
       padding: 10px 12px;
-      font-size: 14px;
+      font-size: 16px;
       outline: none;
       color: #0f172a;
-      background: #ffffff;
+      background: var(--bf-surface);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
 
     .bf-input:focus {
       border-color: var(--bf-primary);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--bf-primary) 20%, transparent);
     }
 
     .bf-send {
@@ -191,10 +223,23 @@
       background: var(--bf-primary);
       color: #ffffff;
       border-radius: 10px;
-      padding: 10px 14px;
+      min-height: 44px;
+      padding: 10px 16px;
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
+      touch-action: manipulation;
+      flex-shrink: 0;
+      transition: filter 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .bf-send:hover:not(:disabled) {
+      filter: brightness(0.94);
+    }
+
+    .bf-send:focus-visible {
+      outline: 2px solid var(--bf-primary);
+      outline-offset: 2px;
     }
 
     .bf-send:disabled {
@@ -205,8 +250,31 @@
     .bf-footer {
       text-align: center;
       font-size: 11px;
-      color: #94a3b8;
+      color: var(--bf-muted);
       padding: 5px 8px 8px;
-      background: #ffffff;
+      background: var(--bf-surface);
     }
-  `}function U(e){const t=`botflow_visitor_${e}`;try{const o=localStorage.getItem(t);if(o)return o;const c=typeof crypto<"u"&&crypto.randomUUID?crypto.randomUUID():`visitor_${Date.now()}_${Math.random().toString(36).slice(2,10)}`;return localStorage.setItem(t,c),c}catch{return`visitor_${Date.now()}`}}async function S(e){const t=document.getElementById("botflow-widget-host");t&&t.remove();const o=e.apiUrl.replace(/\/+$/,""),c=U(e.chatbotId);let r={themeColor:"#2563eb",position:"bottom-right",welcomeMessage:"Xin chào! Tôi có thể giúp gì cho bạn?",placeholder:"Nhập câu hỏi của bạn...",botTitle:"BotFlow AI",showBranding:!0};try{const n=await fetch(`${o}/api/v1/chat/widget-config/${e.chatbotId}`);if(n.ok){const s=await n.json();s!=null&&s.widgetConfig&&(r={...r,...s.widgetConfig})}}catch{}const g=document.createElement("div");g.id="botflow-widget-host",document.body.appendChild(g);const p=g.attachShadow({mode:"open"}),k=document.createElement("style");k.textContent=M(r.themeColor,r.position),p.appendChild(k);const y=document.createElement("div");y.className="bf-container";const b=document.createElement("div");b.className="bf-window";const v=document.createElement("div");v.className="bf-header";const d=document.createElement("div");d.className="bf-header-info";const E=document.createElement("span");E.className="bf-dot";const u=document.createElement("span");u.className="bf-title",u.textContent=r.botTitle,d.append(E,u);const h=document.createElement("button");h.className="bf-close",h.type="button",h.setAttribute("aria-label","Đóng khung chat"),h.textContent="✕",v.append(d,h);const i=document.createElement("div");i.className="bf-messages";function T(n,s){const f=document.createElement("div");f.className=`bf-msg ${n==="user"?"bf-msg-user":"bf-msg-assistant"}`;const m=document.createElement("div");return m.textContent=s,f.appendChild(m),i.appendChild(f),i.scrollTop=i.scrollHeight,{appendText(a){m.textContent=(m.textContent||"")+a,i.scrollTop=i.scrollHeight},setText(a){m.textContent=a,i.scrollTop=i.scrollHeight},attachCitations(a){if(!a||a.length===0)return;const L=Array.from(new Set(a.map(j=>j.filename))),$=document.createElement("div");$.className="bf-citations",$.textContent=`Nguồn: ${L.join(", ")}`,f.appendChild($),i.scrollTop=i.scrollHeight}}}T("assistant",r.welcomeMessage);const C=document.createElement("form");C.className="bf-form";const l=document.createElement("input");l.className="bf-input",l.type="text",l.placeholder=r.placeholder,l.autocomplete="off";const x=document.createElement("button");if(x.className="bf-send",x.type="submit",x.textContent="Gửi",C.append(l,x),b.append(v,i,C),r.showBranding){const n=document.createElement("div");n.className="bf-footer",n.textContent="Powered by BotFlow AI",b.appendChild(n)}const w=document.createElement("button");w.className="bf-launcher",w.type="button",w.setAttribute("aria-label","Mở trợ lý AI"),w.innerHTML='<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>',y.append(b,w),p.appendChild(y);let I=!1,N=!1;function B(n){I=n!==void 0?n:!I,b.classList.toggle("bf-open",I),I&&setTimeout(()=>l.focus(),50)}w.addEventListener("click",()=>B()),h.addEventListener("click",()=>B(!1)),C.addEventListener("submit",async n=>{n.preventDefault();const s=l.value.trim();if(!s||N)return;l.value="",N=!0,x.disabled=!0,T("user",s);const f=T("assistant","");let m=!1;await z({apiUrl:o,chatbotId:e.chatbotId,sessionId:c,message:s,onToken:a=>{m=!0,f.appendText(a)},onDone:a=>{m||f.setText("Xin lỗi, tôi chưa tạo được câu trả lời."),f.attachCitations(a.citations)},onError:a=>{f.setText(`Lỗi: ${a}`)}}),N=!1,x.disabled=!1,l.focus()})}function D(){const e=document.currentScript||document.querySelector("script[data-chatbot-id]");if(!e)return;const t=e.getAttribute("data-chatbot-id");if(!t)return;const o=e.getAttribute("data-api-url")||"http://localhost:3001",c=()=>{S({chatbotId:t,apiUrl:o})};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",c):c()}window.BotFlowWidget={init:S},D()})();
+
+    @media (max-width: 480px) {
+      .bf-container {
+        bottom: max(12px, env(safe-area-inset-bottom, 12px));
+        ${i==="bottom-left"?"left: 12px;":"right: 12px;"}
+      }
+
+      .bf-window {
+        width: min(380px, calc(100vw - 24px));
+        height: min(560px, calc(100dvh - 96px));
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .bf-launcher,
+      .bf-window,
+      .bf-close {
+        transition: none;
+      }
+      .bf-launcher:hover {
+        transform: none;
+      }
+    }
+  `}function M(e){const i=`botflow_visitor_${e}`;try{const n=localStorage.getItem(i);if(n)return n;const f=typeof crypto<"u"&&crypto.randomUUID?crypto.randomUUID():`visitor_${Date.now()}_${Math.random().toString(36).slice(2,10)}`;return localStorage.setItem(i,f),f}catch{return`visitor_${Date.now()}`}}async function B(e){const i=document.getElementById("botflow-widget-host");i&&i.remove();const n=e.apiUrl.replace(/\/+$/,""),f=M(e.chatbotId);let r={themeColor:"#2563eb",position:"bottom-right",welcomeMessage:"Xin chào! Tôi có thể giúp gì cho bạn?",placeholder:"Nhập câu hỏi của bạn...",botTitle:"BotFlow AI",showBranding:!0};try{const t=await fetch(`${n}/api/v1/chat/widget-config/${e.chatbotId}`);if(t.ok){const d=await t.json();d!=null&&d.widgetConfig&&(r={...r,...d.widgetConfig})}else console.warn("[BotFlow Widget] Không tải được widget-config:",t.status)}catch(t){console.warn("[BotFlow Widget] Lỗi kết nối tới API:",n,t)}const h=document.createElement("div");h.id="botflow-widget-host",document.body.appendChild(h);const u=h.attachShadow({mode:"open"}),k=document.createElement("style");k.textContent=z(r.themeColor,r.position),u.appendChild(k);const v=document.createElement("div");v.className="bf-container";const c=document.createElement("div");c.className="bf-window",c.setAttribute("role","dialog"),c.setAttribute("aria-label",r.botTitle);const y=document.createElement("div");y.className="bf-header";const p=document.createElement("div");p.className="bf-header-info";const E=document.createElement("span");E.className="bf-dot";const m=document.createElement("span");m.className="bf-title",m.textContent=r.botTitle,p.append(E,m);const x=document.createElement("button");x.className="bf-close",x.type="button",x.setAttribute("aria-label","Đóng khung chat"),x.textContent="✕",y.append(p,x);const a=document.createElement("div");a.className="bf-messages",a.setAttribute("role","log"),a.setAttribute("aria-live","polite"),a.setAttribute("aria-label","Nội dung hội thoại");function T(t,d){const s=document.createElement("div");s.className=`bf-msg ${t==="user"?"bf-msg-user":"bf-msg-assistant"}`;const b=document.createElement("div");return b.textContent=d,s.appendChild(b),a.appendChild(s),a.scrollTop=a.scrollHeight,{appendText(o){b.textContent=(b.textContent||"")+o,a.scrollTop=a.scrollHeight},setText(o){b.textContent=o,a.scrollTop=a.scrollHeight},attachCitations(o){if(!o||o.length===0)return;const $=Array.from(new Set(o.map(D=>D.filename))),A=document.createElement("div");A.className="bf-citations",A.textContent=`Nguồn: ${$.join(", ")}`,s.appendChild(A),a.scrollTop=a.scrollHeight}}}T("assistant",r.welcomeMessage);const C=document.createElement("form");C.className="bf-form";const l=document.createElement("input");l.className="bf-input",l.type="text",l.placeholder=r.placeholder,l.setAttribute("aria-label",r.placeholder),l.autocomplete="off";const g=document.createElement("button");if(g.className="bf-send",g.type="submit",g.textContent="Gửi",C.append(l,g),c.append(y,a,C),r.showBranding){const t=document.createElement("div");t.className="bf-footer",t.textContent="Powered by BotFlow AI",c.appendChild(t)}const w=document.createElement("button");w.className="bf-launcher",w.type="button",w.setAttribute("aria-label","Mở trợ lý AI"),w.innerHTML='<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>',v.append(c,w),u.appendChild(v);let I=!1,N=!1;function S(t){I=t!==void 0?t:!I,c.classList.toggle("bf-open",I),I&&setTimeout(()=>l.focus(),50)}w.addEventListener("click",()=>S()),x.addEventListener("click",()=>S(!1)),C.addEventListener("submit",async t=>{t.preventDefault();const d=l.value.trim();if(!d||N)return;l.value="",N=!0,g.disabled=!0,T("user",d);const s=T("assistant","Đang suy nghĩ...");let b=!1;try{await L({apiUrl:n,chatbotId:e.chatbotId,sessionId:f,message:d,onToken:o=>{b||(s.setText(""),b=!0),s.appendText(o)},onDone:o=>{b||s.setText("Xin lỗi, tôi chưa tạo được câu trả lời."),s.attachCitations(o.citations)},onError:o=>{s.setText(`Lỗi: ${o}`)}})}catch(o){const $=o instanceof Error?o.message:"Không thể kết nối tới máy chủ API";s.setText(`Lỗi kết nối (${n}): ${$}`)}finally{N=!1,g.disabled=!1,l.focus()}})}function U(){const e=document.currentScript||document.querySelector("script[data-chatbot-id]");if(!e)return;const i=e.getAttribute("data-chatbot-id");if(!i)return;const n=e.getAttribute("data-api-url")||"http://localhost:3001",f=()=>{B({chatbotId:i,apiUrl:n})};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",f):f()}window.BotFlowWidget={init:B},U()})();

@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, Outlet, useLocation } from 'react-router-dom';
 import { Bot, LogOut, Layers, Menu, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
-export function DashboardLayout({ children }: { children: React.ReactNode }) {
+export function DashboardLayout() {
   const { user, workspaces, currentWorkspace, selectWorkspace, logout } = useAuth();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -11,15 +11,15 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
   const sidebarContent = (
     <>
       <div>
-        <div className="h-16 px-5 flex items-center justify-between border-b border-slate-100">
+        <div className="h-14 px-4 flex items-center justify-between border-b border-slate-100">
           <div className="flex items-center gap-2.5">
             <div
-              className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold shrink-0"
+              className="w-6 h-6 rounded-md bg-blue-600 text-white flex items-center justify-center text-xs font-bold shrink-0"
               aria-hidden="true"
             >
               B
             </div>
-            <span className="font-bold text-lg tracking-tight text-slate-900">
+            <span className="font-bold text-sm tracking-tight text-slate-900">
               BotFlow AI
             </span>
           </div>
@@ -34,7 +34,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
         </div>
 
         {/* Workspace Switcher */}
-        <div className="p-4 border-b border-slate-100">
+        <div className="p-3 border-b border-slate-100">
           <label
             htmlFor="workspace-switcher"
             className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5 mb-1.5"
@@ -46,7 +46,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
             id="workspace-switcher"
             value={currentWorkspace?.id || ''}
             onChange={(e) => selectWorkspace(e.target.value)}
-            className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           >
             {workspaces.map((ws) => (
               <option key={ws.id} value={ws.id}>
@@ -57,11 +57,11 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
         </div>
 
         {/* Nav Links */}
-        <nav aria-label="Điều hướng chính" className="p-3 space-y-1">
+        <nav aria-label="Điều hướng chính" className="p-2 space-y-1">
           <Link
             to="/"
             onClick={() => setMobileMenuOpen(false)}
-            className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+            className={`flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
               location.pathname === '/' || location.pathname.startsWith('/chatbots')
                 ? 'bg-blue-50 text-blue-700'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -74,7 +74,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* User Footer */}
-      <div className="p-4 border-t border-slate-100 flex items-center justify-between gap-2">
+      <div className="p-3 border-t border-slate-100 flex items-center justify-between gap-2">
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-slate-800 truncate">
             {user?.fullName || 'Admin'}
@@ -95,7 +95,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-dvh flex flex-col md:flex-row bg-slate-50">
+    <div className="botflow-dashboard min-h-dvh flex flex-col md:flex-row bg-slate-50">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:bg-blue-600 focus:text-white focus:px-4 focus:py-2 focus:rounded-lg focus:text-sm focus:font-medium"
@@ -138,7 +138,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
 
       {/* Sidebar (Desktop fixed, Mobile drawer) */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-slate-200 flex flex-col justify-between transition-transform duration-200 md:static md:translate-x-0 shrink-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-64 md:w-44 bg-white border-r border-slate-200 flex flex-col justify-between transition-transform duration-200 md:static md:translate-x-0 shrink-0 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -147,7 +147,9 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
 
       {/* Main Content */}
       <main id="main-content" className="flex-1 min-w-0 overflow-y-auto">
-        <div className="max-w-6xl mx-auto p-4 sm:p-6 lg:p-8">{children}</div>
+        <div className="max-w-6xl mx-auto p-4 sm:p-6 lg:p-8">
+          <Outlet />
+        </div>
       </main>
     </div>
   );

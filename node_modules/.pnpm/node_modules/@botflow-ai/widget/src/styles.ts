@@ -4,8 +4,14 @@ export function createWidgetStyles(themeColor: string, position: 'bottom-right' 
   return `
     :host {
       all: initial;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #0f172a;
       --bf-primary: ${themeColor};
+      --bf-surface: #ffffff;
+      --bf-canvas: #f8fafc;
+      --bf-border: #e2e8f0;
+      --bf-muted: #64748b;
+      --bf-radius: 16px;
     }
 
     * {
@@ -14,52 +20,58 @@ export function createWidgetStyles(themeColor: string, position: 'bottom-right' 
       padding: 0;
     }
 
+    button,
+    input {
+      font-family: inherit;
+    }
+
     .bf-container {
       position: fixed;
-      bottom: max(20px, env(safe-area-inset-bottom, 20px));
+      bottom: max(16px, env(safe-area-inset-bottom, 16px));
       ${sideRule}
       z-index: 2147483647;
       display: flex;
       flex-direction: column;
       align-items: ${position === 'bottom-left' ? 'flex-start' : 'flex-end'};
       gap: 12px;
+      max-width: calc(100vw - 32px);
     }
 
     .bf-launcher {
-      width: 56px;
-      height: 56px;
+      width: 60px;
+      height: 60px;
       border-radius: 9999px;
-      border: none;
+      border: 1px solid rgba(255, 255, 255, 0.22);
       background: var(--bf-primary);
       color: #ffffff;
       cursor: pointer;
       touch-action: manipulation;
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.18);
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.2);
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: transform 0.18s ease, box-shadow 0.18s ease;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
     }
 
     .bf-launcher:hover {
-      transform: scale(1.06);
-      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.24);
+      transform: translateY(-2px);
+      box-shadow: 0 16px 34px rgba(15, 23, 42, 0.24);
     }
 
     .bf-launcher:focus-visible {
-      outline: 3px solid var(--bf-primary);
+      outline: 3px solid color-mix(in srgb, var(--bf-primary) 42%, white);
       outline-offset: 3px;
     }
 
     .bf-window {
       width: 380px;
       max-width: calc(100vw - 32px);
-      height: 540px;
-      max-height: calc(100dvh - 104px);
-      background: #ffffff;
-      border-radius: 16px;
-      box-shadow: 0 20px 45px rgba(15, 23, 42, 0.18);
-      border: 1px solid #e2e8f0;
+      height: 560px;
+      max-height: calc(100dvh - 112px);
+      background: var(--bf-surface);
+      border-radius: var(--bf-radius);
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.2), 0 2px 8px rgba(15, 23, 42, 0.08);
+      border: 1px solid var(--bf-border);
       display: flex;
       flex-direction: column;
       overflow: hidden;
@@ -80,7 +92,7 @@ export function createWidgetStyles(themeColor: string, position: 'bottom-right' 
     .bf-header {
       background: var(--bf-primary);
       color: #ffffff;
-      padding: 12px 14px;
+      padding: 14px 16px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -104,7 +116,7 @@ export function createWidgetStyles(themeColor: string, position: 'bottom-right' 
 
     .bf-title {
       font-size: 15px;
-      font-weight: 600;
+      font-weight: 650;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -114,9 +126,9 @@ export function createWidgetStyles(themeColor: string, position: 'bottom-right' 
       background: rgba(255, 255, 255, 0.18);
       border: none;
       color: #ffffff;
-      width: 36px;
-      height: 36px;
-      border-radius: 8px;
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
       cursor: pointer;
       touch-action: manipulation;
       font-size: 16px;
@@ -144,13 +156,13 @@ export function createWidgetStyles(themeColor: string, position: 'bottom-right' 
       display: flex;
       flex-direction: column;
       gap: 12px;
-      background: #f8fafc;
+      background: var(--bf-canvas);
     }
 
     .bf-msg {
       max-width: 84%;
       padding: 10px 14px;
-      border-radius: 14px;
+      border-radius: 16px;
       font-size: 14px;
       line-height: 1.5;
       overflow-wrap: anywhere;
@@ -159,9 +171,9 @@ export function createWidgetStyles(themeColor: string, position: 'bottom-right' 
 
     .bf-msg-assistant {
       align-self: flex-start;
-      background: #ffffff;
+      background: var(--bf-surface);
       color: #0f172a;
-      border: 1px solid #e2e8f0;
+      border: 1px solid var(--bf-border);
       border-bottom-left-radius: 4px;
     }
 
@@ -177,39 +189,35 @@ export function createWidgetStyles(themeColor: string, position: 'bottom-right' 
       padding-top: 6px;
       border-top: 1px dashed #cbd5e1;
       font-size: 11px;
-      color: #475569;
+      color: var(--bf-muted);
     }
 
     .bf-form {
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 12px;
-      background: #ffffff;
-      border-top: 1px solid #e2e8f0;
+      padding: 14px;
+      background: var(--bf-surface);
+      border-top: 1px solid var(--bf-border);
     }
 
     .bf-input {
       flex: 1;
       min-width: 0;
+      min-height: 44px;
       border: 1px solid #cbd5e1;
       border-radius: 10px;
       padding: 10px 12px;
       font-size: 16px;
       outline: none;
       color: #0f172a;
-      background: #ffffff;
-    }
-
-    @media (min-width: 640px) {
-      .bf-input {
-        font-size: 14px;
-      }
+      background: var(--bf-surface);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
 
     .bf-input:focus {
       border-color: var(--bf-primary);
-      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--bf-primary) 20%, transparent);
     }
 
     .bf-send {
@@ -217,13 +225,18 @@ export function createWidgetStyles(themeColor: string, position: 'bottom-right' 
       background: var(--bf-primary);
       color: #ffffff;
       border-radius: 10px;
-      min-height: 40px;
-      padding: 10px 14px;
+      min-height: 44px;
+      padding: 10px 16px;
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
       touch-action: manipulation;
       flex-shrink: 0;
+      transition: filter 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .bf-send:hover:not(:disabled) {
+      filter: brightness(0.94);
     }
 
     .bf-send:focus-visible {
@@ -239,9 +252,21 @@ export function createWidgetStyles(themeColor: string, position: 'bottom-right' 
     .bf-footer {
       text-align: center;
       font-size: 11px;
-      color: #64748b;
+      color: var(--bf-muted);
       padding: 5px 8px 8px;
-      background: #ffffff;
+      background: var(--bf-surface);
+    }
+
+    @media (max-width: 480px) {
+      .bf-container {
+        bottom: max(12px, env(safe-area-inset-bottom, 12px));
+        ${position === 'bottom-left' ? 'left: 12px;' : 'right: 12px;'}
+      }
+
+      .bf-window {
+        width: min(380px, calc(100vw - 24px));
+        height: min(560px, calc(100dvh - 96px));
+      }
     }
 
     @media (prefers-reduced-motion: reduce) {

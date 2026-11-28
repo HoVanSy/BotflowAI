@@ -1,12 +1,11 @@
-import React from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { DashboardLayout } from './components/DashboardLayout';
 import { LoginPage } from './pages/LoginPage';
 import { ChatbotsPage } from './pages/ChatbotsPage';
 import { ChatbotDetailPage } from './pages/ChatbotDetailPage';
 
-function ProtectedRoute({ children }: { children: React.ReactNode }) {
+function ProtectedRoute() {
   const { user, loading } = useAuth();
   if (loading) {
     return (
@@ -18,7 +17,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   if (!user && !localStorage.getItem('botflow_token')) {
     return <Navigate to="/login" replace />;
   }
-  return <DashboardLayout>{children}</DashboardLayout>;
+  return <Outlet />;
 }
 
 export default function App() {
@@ -27,22 +26,12 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
-          <Route
-            path="/"
-            element={
-              <ProtectedRoute>
-                <ChatbotsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/chatbots/:id"
-            element={
-              <ProtectedRoute>
-                <ChatbotDetailPage />
-              </ProtectedRoute>
-            }
-          />
+          <Route element={<ProtectedRoute />}>
+            <Route element={<DashboardLayout />}>
+              <Route index element={<ChatbotsPage />} />
+              <Route path="chatbots/:id" element={<ChatbotDetailPage />} />
+            </Route>
+          </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

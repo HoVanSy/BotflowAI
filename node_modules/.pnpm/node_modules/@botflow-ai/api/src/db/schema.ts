@@ -51,6 +51,12 @@ export const messageRoleEnum = pgEnum('message_role', [
   'system',
 ]);
 
+export const aiModels = pgTable('ai_models', {
+  id: varchar('id', { length: 100 }).primaryKey(),
+  displayName: varchar('display_name', { length: 120 }).notNull(),
+  isActive: boolean('is_active').default(true).notNull(),
+});
+
 // ─────────────────────────────────────────────
 // 1. users
 // ─────────────────────────────────────────────
@@ -304,6 +310,9 @@ export type WorkspaceMember = typeof workspaceMembers.$inferSelect;
 
 export type Chatbot = typeof chatbots.$inferSelect;
 export type NewChatbot = typeof chatbots.$inferInsert;
+
+export type AiModel = typeof aiModels.$inferSelect;
+export type NewAiModel = typeof aiModels.$inferInsert;
 
 export type ChatbotDomain = typeof chatbotDomains.$inferSelect;
 

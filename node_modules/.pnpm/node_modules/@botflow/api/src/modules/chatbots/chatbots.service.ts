@@ -1,6 +1,7 @@
 import { and, desc, eq } from 'drizzle-orm';
 import { db } from '../../db/index.js';
 import { chatbotDomains, chatbots } from '../../db/schema.js';
+import { DEFAULT_MODEL_ID } from '../models/models.service.js';
 
 export interface WidgetConfig {
   themeColor?: string;
@@ -58,7 +59,7 @@ export async function createChatbot(input: CreateChatbotInput) {
       systemPrompt:
         input.systemPrompt ??
         'Bạn là trợ lý AI hữu ích, trả lời chính xác dựa trên tài liệu được cung cấp.',
-      modelName: input.modelName ?? 'gemini-2.5-flash',
+      modelName: input.modelName ?? DEFAULT_MODEL_ID,
       temperature: input.temperature ?? 0.3,
       maxTokens: input.maxTokens ?? 1024,
       widgetConfig: (input.widgetConfig ?? {}) as Record<string, unknown>,

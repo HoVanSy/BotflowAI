@@ -1,1 +1,0 @@
-import{_ as t,c as o,a as s,o as a}from"./index-Btaf5qkf.js";const n={};function r(c,e){return a(),o("section",null,[...e[0]||(e[0]=[s("h1",null,"Chatbots",-1)])])}const _=t(n,[["render",r]]);export{_ as default};

@@ -5,6 +5,7 @@ import authPlugin from './plugins/auth.js';
 import authRoutes from './modules/auth/auth.routes.js';
 import workspacesRoutes from './modules/workspaces/workspaces.routes.js';
 import chatbotsRoutes from './modules/chatbots/chatbots.routes.js';
+import modelsRoutes from './modules/models/models.routes.js';
 import knowledgeRoutes from './modules/knowledge/knowledge.routes.js';
 import chatRoutes from './modules/chat/chat.routes.js';
 import { startRagWorker } from './modules/knowledge/rag.service.js';
@@ -45,6 +46,7 @@ await app.register(authPlugin);
 // ── Routes ───────────────────────────────────────────────────────────────────
 await app.register(authRoutes, { prefix: '/api/v1/auth' });
 await app.register(workspacesRoutes, { prefix: '/api/v1/workspaces' });
+await app.register(modelsRoutes, { prefix: '/api/v1/models' });
 await app.register(chatbotsRoutes, { prefix: '/api/v1/chatbots' });
 await app.register(knowledgeRoutes, { prefix: '/api/v1/knowledge' });
 await app.register(chatRoutes, { prefix: '/api/v1/chat' });
