@@ -4,6 +4,7 @@ import { DashboardLayout } from './components/DashboardLayout';
 import { LoginPage } from './pages/LoginPage';
 import { ChatbotsPage } from './pages/ChatbotsPage';
 import { ChatbotDetailPage } from './pages/ChatbotDetailPage';
+import { WorkspaceSettingsPage } from './pages/WorkspaceSettingsPage';
 
 function ProtectedRoute() {
   const { user, loading } = useAuth();
@@ -30,6 +31,7 @@ export default function App() {
             <Route element={<DashboardLayout />}>
               <Route index element={<ChatbotsPage />} />
               <Route path="chatbots/:id" element={<ChatbotDetailPage />} />
+              <Route path="workspace" element={<WorkspaceSettingsPage />} />
             </Route>
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

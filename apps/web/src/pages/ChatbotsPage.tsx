@@ -98,25 +98,19 @@ export function ChatbotsPage() {
     <div className="text-[#0f172a] antialiased">
       <div className="botflow-page botflow-list-page">
         {/* Header Bar */}
-        <div className="botflow-page-header">
-          <div className="flex items-center gap-3">
+        <header className="botflow-page-header">
+          <div className="flex min-w-0 items-center gap-2.5">
             <div
-              className="w-9 h-9 rounded-lg bg-[#2563eb] text-white flex items-center justify-center shadow-sm shrink-0"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white shadow-sm"
               aria-hidden="true"
             >
-              <Bot className="w-5 h-5" />
+              <Bot className="h-4 w-4" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-[16px] font-bold tracking-tight text-[#0f172a]">
-                  Danh sách Chatbot
-                </h1>
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#ecfdf5] text-[#10b981] border border-[#10b981]/20">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#10b981]" />
-                  {chatbots.length} Active
-                </span>
-              </div>
-              <p className="text-xs text-[#64748b] mt-0.5">
+            <div className="min-w-0">
+              <h1 className="text-[15px] font-bold tracking-tight text-slate-900">
+                Danh sách chatbot
+              </h1>
+              <p className="mt-0.5 text-[11px] text-slate-500">
                 Quản lý trợ lý AI, cấu hình luồng RAG và lấy mã nhúng lên website của bạn
               </p>
             </div>
@@ -125,12 +119,12 @@ export function ChatbotsPage() {
           <button
             type="button"
             onClick={() => setShowCreateModal(true)}
-            className="inline-flex items-center gap-1.5 bg-[#2563eb] hover:bg-[#1d4ed8] text-white px-3.5 py-2 rounded-lg text-xs font-semibold transition-all shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6] focus-visible:ring-offset-2 cursor-pointer"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-all hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 cursor-pointer"
           >
-            <Plus className="w-4 h-4" aria-hidden="true" />
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Tạo Chatbot mới</span>
           </button>
-        </div>
+        </header>
 
         {/* Grid */}
         {loading ? (

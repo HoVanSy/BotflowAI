@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { Bot, LogOut, Layers, Menu, X } from 'lucide-react';
+import { Bot, LogOut, Layers, Menu, X, Settings } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export function DashboardLayout() {
@@ -69,6 +69,19 @@ export function DashboardLayout() {
           >
             <Bot className="w-4 h-4 shrink-0" aria-hidden="true" />
             Chatbots
+          </Link>
+
+          <Link
+            to="/workspace"
+            onClick={() => setMobileMenuOpen(false)}
+            className={`flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+              location.pathname.startsWith('/workspace')
+                ? 'bg-blue-50 text-blue-700'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            <Settings className="w-4 h-4 shrink-0" aria-hidden="true" />
+            Workspace
           </Link>
         </nav>
       </div>
