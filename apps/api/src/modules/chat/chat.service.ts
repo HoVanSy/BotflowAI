@@ -152,6 +152,12 @@ export async function streamRagReply(input: {
     throw err;
   }
 
+  if (bot.status !== 'active') {
+    const err = new Error('Chatbot is not active') as Error & { statusCode?: number };
+    err.statusCode = 403;
+    throw err;
+  }
+
   await verifyDomainAllowlist(bot.id, input.originHeader);
 
   const conversation = await getOrCreateConversation({
@@ -200,7 +206,7 @@ ${contextBlock}`;
   }));
 
   const apiKey = getGeminiApiKey();
-  const modelName = HYDROGEN_MODEL;
+  const modelName = bot.modelName || HYDROGEN_MODEL;
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
 
   const requestBody = JSON.stringify({
@@ -208,7 +214,7 @@ ${contextBlock}`;
     contents,
     generationConfig: {
       temperature: bot.temperature ?? 0.3,
-      maxOutputTokens: Math.max(bot.maxTokens ?? 4096, 4096),
+      maxOutputTokens: bot.maxTokens ?? 4096,
       thinkingConfig: {
         thinkingLevel: 'LOW',
       },
@@ -233,7 +239,7 @@ ${contextBlock}`;
     if (!isTransient || attempt === maxRetries) {
       throw new Error(
         res.status === 503
-          ? 'Hệ thống AI (gemini-4-hydrogen) đang quá tải tạm thời. Vui lòng thử lại sau vài giây.'
+          ? `Hệ thống AI (${modelName}) đang quá tải tạm thời. Vui lòng thử lại sau vài giây.`
           : `Gemini (${modelName}) error (${res.status}): ${lastErrText}`
       );
     }
@@ -243,11 +249,6 @@ ${contextBlock}`;
 
   if (!res || !res.ok || !res.body) {
     throw new Error(`Gemini (${modelName}) error: ${lastErrText}`);
-  }
-
-  if (!res.ok || !res.body) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`Gemini (${modelName}) error (${res.status}): ${errText}`);
   }
 
   const reader = res.body.getReader();

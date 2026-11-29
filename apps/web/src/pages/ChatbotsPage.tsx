@@ -86,7 +86,7 @@ export function ChatbotsPage() {
   };
 
   const getEmbedSnippet = (botId: string) =>
-    `<script src="${WIDGET_URL}/botflow-widget.iife.js" data-chatbot-id="${botId}" data-api-url="${API_URL}" async></script>`;
+    `<script type="module" src="${WIDGET_URL}/botflow-widget.iife.js" data-chatbot-id="${botId}" data-api-url="${API_URL}" async></script>`;
 
   const handleCopy = (text: string) => {
     navigator.clipboard.writeText(text);
@@ -213,7 +213,7 @@ export function ChatbotsPage() {
 
                     {/* Metadata Box */}
                     <div className="bg-[#f8fafc] px-2.5 py-2 rounded-lg border border-[#e2e8f0]/80 flex items-center justify-between gap-2 font-mono text-[10px] text-[#64748b]">
-                      <span className="shrink-0">bot_id:</span>
+                      
                       <span
                         title={bot.id}
                         className="text-[#0f172a] font-medium truncate"

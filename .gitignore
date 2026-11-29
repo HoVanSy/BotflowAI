@@ -1,1 +1,33 @@
-node_modules
+# ── Dependencies ─────────────────────────────────────────────
+node_modules/
+.pnpm-store/
+.pnpm-cache/
+
+# ── Build output ─────────────────────────────────────────────
+dist/
+build/
+*.tsbuildinfo
+
+# ── Environment / secrets ────────────────────────────────────
+.env
+.env.*
+!.env.example
+
+# ── Logs ─────────────────────────────────────────────────────
+*.log
+logs/
+npm-debug.log*
+pnpm-debug.log*
+
+# ── Editor / OS ──────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# ── Tooling caches ───────────────────────────────────────────
+.vite/
+coverage/
+.turbo/
+.eslintcache

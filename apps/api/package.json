@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
+    "typecheck": "tsc --noEmit -p tsconfig.test.json",
+    "test": "tsx --test --test-isolation=none \"test/*.test.ts\"",
     "db:push": "drizzle-kit push",
     "db:setup:models": "tsx src/db/seed-models.ts",
     "db:studio": "drizzle-kit studio"

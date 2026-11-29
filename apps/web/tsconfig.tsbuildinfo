@@ -1,1 +1,0 @@
-{"root":["./src/app.tsx","./src/main.ts","./src/vite-env.d.ts","./src/components/dashboardlayout.tsx","./src/context/authcontext.tsx","./src/lib/api.ts","./src/pages/chatbotdetailpage.tsx","./src/pages/chatbotspage.tsx","./src/pages/loginpage.tsx","./src/router/index.ts"],"errors":true,"version":"5.9.3"}

@@ -2,21 +2,24 @@
   "name": "botflow-ai",
   "version": "1.0.0",
   "private": true,
-  "description": "BotFlow AI - Monorepo (Fastify API + Vue 3 Dashboard + Vue 3 Widget)",
+  "description": "BotFlow AI - Monorepo (Fastify API + React Dashboard + TS Widget)",
   "scripts": {
     "dev": "pnpm --filter @botflow-ai/api dev & pnpm --filter @botflow-ai/web dev",
     "dev:api": "pnpm --filter @botflow-ai/api dev",
     "dev:web": "pnpm --filter @botflow-ai/web dev",
     "dev:widget": "pnpm --filter @botflow-ai/widget dev",
-    "build": "pnpm --filter @botflow-ai/shared build && pnpm --filter @botflow-ai/api build && pnpm --filter @botflow-ai/web build && pnpm --filter @botflow-ai/widget build",
+    "build": "pnpm --filter @botflow-ai/api build && pnpm --filter @botflow-ai/web build && pnpm --filter @botflow-ai/widget build",
     "build:api": "pnpm --filter @botflow-ai/api build",
     "build:web": "pnpm --filter @botflow-ai/web build",
     "build:widget": "pnpm --filter @botflow-ai/widget build",
-    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "lint": "pnpm -r --if-present lint",
     "docker:up": "docker compose -f infrastructure/docker/docker-compose.yml up -d",
     "docker:down": "docker compose -f infrastructure/docker/docker-compose.yml down",
     "docker:logs": "docker compose -f infrastructure/docker/docker-compose.yml logs -f",
-    "db:push": "pnpm --filter @botflow-ai/api db:push"
+    "db:push": "pnpm --filter @botflow-ai/api db:push",
+    "db:setup:models": "pnpm --filter @botflow-ai/api db:setup:models"
   },
   "devDependencies": {
     "typescript": "^5.3.0"

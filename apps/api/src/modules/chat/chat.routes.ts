@@ -18,16 +18,9 @@ function writeSseEvent(
 }
 
 export default async function chatRoutes(fastify: FastifyInstance) {
-  fastify.addHook('onRequest', async (request, reply) => {
-    const origin = request.headers.origin || '*';
-    reply.header('Access-Control-Allow-Origin', origin);
-    reply.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    reply.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-
-    if (request.method === 'OPTIONS') {
-      return reply.code(204).send();
-    }
-  });
+  // CORS for these public routes is handled globally by @fastify/cors in server.ts.
+  // Only the hijacked SSE response below needs its own header, because reply.hijack()
+  // bypasses the normal Fastify reply pipeline.
 
   // GET /api/v1/chat/widget-config/:chatbotId
   fastify.get('/widget-config/:chatbotId', async (request, reply) => {

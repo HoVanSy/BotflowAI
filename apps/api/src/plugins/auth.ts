@@ -34,7 +34,10 @@ export default fp(async function authPlugin(fastify: FastifyInstance) {
     throw new Error('Missing JWT_SECRET in environment variables');
   }
 
-  await fastify.register(jwt, { secret });
+  // Tokens must expire; without this option @fastify/jwt issues non-expiring tokens.
+  const expiresIn = process.env.JWT_EXPIRES_IN ?? '7d';
+
+  await fastify.register(jwt, { secret, sign: { expiresIn } });
 
   fastify.decorate('authenticate', async function authenticate(
     request: FastifyRequest,

@@ -2,10 +2,11 @@ import 'dotenv/config';
 import { app } from './server.js';
 
 const port = Number(process.env.PORT) || 3001;
-const host = process.env.HOST ?? '127.0.0.1';
+const host = process.env.HOST ?? '0.0.0.0';
 
 try {
-  await app.listen({ port: Number(process.env.PORT) || 3000, host: '0.0.0.0' });
+  await app.listen({ port, host });
+  app.log.info(`BotFlow API listening on http://${host}:${port}`);
 } catch (err) {
   app.log.error(err);
   process.exit(1);
