@@ -9,8 +9,7 @@ import {
 } from '../../db/schema.js';
 import { estimateTokens } from '../knowledge/chunker.js';
 import { searchSimilarChunks } from '../knowledge/rag.service.js';
-
-const HYDROGEN_MODEL = 'gemini-4-hydrogen';
+import { normalizeModelId } from '../models/models.service.js';
 
 function getGeminiApiKey(): string {
   const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
@@ -206,7 +205,7 @@ ${contextBlock}`;
   }));
 
   const apiKey = getGeminiApiKey();
-  const modelName = bot.modelName || HYDROGEN_MODEL;
+  const modelName = normalizeModelId(bot.modelName);
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
 
   const requestBody = JSON.stringify({
@@ -347,6 +346,10 @@ export async function getPublicWidgetConfig(chatbotId: string, originHeader?: st
     bot.widgetConfig && typeof bot.widgetConfig === 'object'
       ? (bot.widgetConfig as Record<string, unknown>)
       : {};
+  const launcherIcon =
+    (['chat', 'bot', 'headphones', 'sparkles'] as const).find(
+      (icon) => icon === rawConfig.launcherIcon
+    ) ?? 'chat';
 
   return {
     chatbotId: bot.id,
@@ -354,6 +357,7 @@ export async function getPublicWidgetConfig(chatbotId: string, originHeader?: st
     widgetConfig: {
       themeColor: typeof rawConfig.themeColor === 'string' ? rawConfig.themeColor : '#2563eb',
       position: rawConfig.position === 'bottom-left' ? 'bottom-left' : 'bottom-right',
+      launcherIcon,
       welcomeMessage:
         typeof rawConfig.welcomeMessage === 'string'
           ? rawConfig.welcomeMessage

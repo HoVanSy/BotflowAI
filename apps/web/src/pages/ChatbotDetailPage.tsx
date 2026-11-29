@@ -14,10 +14,40 @@ import {
   Clock,
   AlertCircle,
   Upload,
+  Copy,
+  Check,
+  MessageSquare,
+  MessageCircle,
+  Headphones,
+  Sparkles,
+  X,
 } from 'lucide-react';
 import { apiFetch, API_URL } from '../lib/api';
 import { fetchAiModels, type AiModelOption } from '../lib/models';
 import { useAuth } from '../context/AuthContext';
+
+interface WidgetConfig {
+  themeColor: string;
+  position: 'bottom-right' | 'bottom-left';
+  launcherIcon: LauncherIcon;
+  botTitle: string;
+  welcomeMessage: string;
+  placeholder: string;
+  showBranding: boolean;
+}
+
+const launcherIconOptions = [
+  { id: 'chat', label: 'Tin nhắn', Icon: MessageCircle },
+  { id: 'bot', label: 'Robot', Icon: Bot },
+  { id: 'headphones', label: 'Hỗ trợ', Icon: Headphones },
+  { id: 'sparkles', label: 'Lấp lánh', Icon: Sparkles },
+] as const;
+
+type LauncherIcon = (typeof launcherIconOptions)[number]['id'];
+
+function isLauncherIcon(value: unknown): value is LauncherIcon {
+  return launcherIconOptions.some((option) => option.id === value);
+}
 
 interface ChatbotDetail {
   id: string;
@@ -27,6 +57,7 @@ interface ChatbotDetail {
   systemPrompt?: string;
   modelName?: string;
   temperature?: number;
+  widgetConfig?: Partial<WidgetConfig>;
 }
 
 interface KnowledgeDoc {
@@ -55,7 +86,9 @@ export function ChatbotDetailPage() {
   const navigate = useNavigate();
   const { currentWorkspace } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<'general' | 'knowledge' | 'domains'>('knowledge');
+  const [activeTab, setActiveTab] = useState<'general' | 'knowledge' | 'domains' | 'widget'>(
+    'knowledge'
+  );
   const [bot, setBot] = useState<ChatbotDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -69,6 +102,19 @@ export function ChatbotDetailPage() {
   const [models, setModels] = useState<AiModelOption[]>([]);
   const [modelsError, setModelsError] = useState('');
   const [temperature, setTemperature] = useState(0.3);
+
+  // Widget customization state
+  const [widgetConfig, setWidgetConfig] = useState<WidgetConfig>({
+    themeColor: '#2563eb',
+    position: 'bottom-right',
+    launcherIcon: 'chat',
+    botTitle: '',
+    welcomeMessage: 'Xin chào! Tôi có thể giúp gì cho bạn?',
+    placeholder: 'Nhập câu hỏi của bạn...',
+    showBranding: true,
+  });
+  const [savingWidget, setSavingWidget] = useState(false);
+  const [copiedEmbed, setCopiedEmbed] = useState(false);
 
   // Knowledge Base / RAG state
   const [kbId, setKbId] = useState<string | null>(null);
@@ -132,6 +178,19 @@ export function ChatbotDetailPage() {
           ''
       );
       setTemperature(data.temperature ?? 0.3);
+
+      const wc = data.widgetConfig || {};
+      setWidgetConfig({
+        themeColor: wc.themeColor || '#2563eb',
+        position: wc.position === 'bottom-left' ? 'bottom-left' : 'bottom-right',
+        launcherIcon: isLauncherIcon(wc.launcherIcon) ? wc.launcherIcon : 'chat',
+        botTitle: wc.botTitle || data.name || 'BotFlow Assistant',
+        welcomeMessage:
+          wc.welcomeMessage ||
+          `Xin chào! Tôi là ${data.name || 'trợ lý AI'}. Tôi có thể giúp gì cho bạn?`,
+        placeholder: wc.placeholder || 'Nhập câu hỏi của bạn...',
+        showBranding: wc.showBranding !== false,
+      });
     } catch (err: any) {
       alert(err.message || 'Không tìm thấy chatbot');
       navigate('/');
@@ -228,6 +287,26 @@ export function ChatbotDetailPage() {
       alert(err.message || 'Lỗi khi lưu cấu hình');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSaveWidget = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!id) return;
+    setSavingWidget(true);
+    try {
+      await apiFetch(`/api/v1/chatbots/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          widgetConfig,
+        }),
+      });
+      alert('Đã lưu giao diện Widget!');
+      await loadChatbot();
+    } catch (err: any) {
+      alert(err.message || 'Lỗi khi lưu giao diện Widget');
+    } finally {
+      setSavingWidget(false);
     }
   };
 
@@ -467,6 +546,20 @@ export function ChatbotDetailPage() {
     setTimeout(() => setCopiedId(false), 1800);
   };
 
+  const embedCode = `<script
+  type="module"
+  src="${window.location.origin}/widget.js"
+  data-chatbot-id="${id || ''}"
+  data-api-url="${API_URL}"
+  async
+></script>`;
+
+  const handleCopyEmbed = () => {
+    navigator.clipboard.writeText(embedCode);
+    setCopiedEmbed(true);
+    setTimeout(() => setCopiedEmbed(false), 2000);
+  };
+
   const readyDocsCount = documents.filter(
     (d) =>
       d.status !== 'pending' &&
@@ -474,6 +567,9 @@ export function ChatbotDetailPage() {
       d.status !== 'error' &&
       d.status !== 'failed'
   ).length;
+  const SelectedLauncherIcon =
+    launcherIconOptions.find((option) => option.id === widgetConfig.launcherIcon)?.Icon ??
+    MessageCircle;
 
   if (loading) {
     return (
@@ -489,7 +585,7 @@ export function ChatbotDetailPage() {
           </div>
           <div className="h-8 w-24 bg-slate-200 rounded-lg" />
         </div>
-        <div className="botflow-detail-grid">
+        <div className="botflow-detail-grid !items-start">
           <div className="h-80 bg-white rounded-xl border border-slate-200" />
           <div className="h-80 bg-white rounded-xl border border-slate-200" />
         </div>
@@ -553,84 +649,100 @@ export function ChatbotDetailPage() {
         </div>
       </header>
 
-      {/* Page sections */}
-      <div className="botflow-page-toolbar">
-        <div
-          role="tablist"
-          aria-label={`Cấu hình Chatbot. ${readyDocsCount}/${documents.length} tài liệu sẵn sàng`}
-          className="botflow-settings-tabs"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'knowledge'}
-            onClick={() => setActiveTab('knowledge')}
-            className={`botflow-settings-tab ${
-              activeTab === 'knowledge'
-                ? 'bg-white text-blue-700 shadow-xs font-semibold'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <FileText
-              className={`w-3.5 h-3.5 ${
-                activeTab === 'knowledge' ? 'text-blue-600' : 'text-slate-400'
-              }`}
-              aria-hidden="true"
-            />
-            <span>Dữ liệu RAG ({documents.length})</span>
-          </button>
+      {/* Main 2-column grid */}
+      <div className="botflow-detail-grid !items-start">
+        <div className="botflow-detail-content space-y-3 !self-start">
+          <div className="botflow-page-toolbar">
+            <div
+              role="tablist"
+              aria-label={`Cấu hình Chatbot. ${readyDocsCount}/${documents.length} tài liệu sẵn sàng`}
+              className="botflow-settings-tabs"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'knowledge'}
+                onClick={() => setActiveTab('knowledge')}
+                className={`botflow-settings-tab ${
+                  activeTab === 'knowledge'
+                    ? 'bg-white text-blue-700 shadow-xs font-semibold'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <FileText
+                  className={`w-3.5 h-3.5 ${
+                    activeTab === 'knowledge' ? 'text-blue-600' : 'text-slate-400'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>Dữ liệu RAG ({documents.length})</span>
+              </button>
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'general'}
-            onClick={() => setActiveTab('general')}
-            className={`botflow-settings-tab ${
-              activeTab === 'general'
-                ? 'bg-white text-blue-700 shadow-xs font-semibold'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Bot
-              className={`w-3.5 h-3.5 ${
-                activeTab === 'general' ? 'text-blue-600' : 'text-slate-400'
-              }`}
-              aria-hidden="true"
-            />
-            <span>Cấu hình AI</span>
-          </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'general'}
+                onClick={() => setActiveTab('general')}
+                className={`botflow-settings-tab ${
+                  activeTab === 'general'
+                    ? 'bg-white text-blue-700 shadow-xs font-semibold'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Bot
+                  className={`w-3.5 h-3.5 ${
+                    activeTab === 'general' ? 'text-blue-600' : 'text-slate-400'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>Cấu hình AI</span>
+              </button>
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'domains'}
-            onClick={() => setActiveTab('domains')}
-            className={`botflow-settings-tab ${
-              activeTab === 'domains'
-                ? 'bg-white text-blue-700 shadow-xs font-semibold'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Globe
-              className={`w-3.5 h-3.5 ${
-                activeTab === 'domains' ? 'text-blue-600' : 'text-slate-400'
-              }`}
-              aria-hidden="true"
-            />
-            <span>Domain Allowlist ({domains.length})</span>
-          </button>
-        </div>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'widget'}
+                onClick={() => setActiveTab('widget')}
+                className={`botflow-settings-tab ${
+                  activeTab === 'widget'
+                    ? 'bg-white text-blue-700 shadow-xs font-semibold'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <MessageSquare
+                  className={`w-3.5 h-3.5 ${
+                    activeTab === 'widget' ? 'text-blue-600' : 'text-slate-400'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>Widget & Nhúng</span>
+              </button>
 
-      </div>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'domains'}
+                onClick={() => setActiveTab('domains')}
+                className={`botflow-settings-tab ${
+                  activeTab === 'domains'
+                    ? 'bg-white text-blue-700 shadow-xs font-semibold'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Globe
+                  className={`w-3.5 h-3.5 ${
+                    activeTab === 'domains' ? 'text-blue-600' : 'text-slate-400'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>Domain Allowlist ({domains.length})</span>
+              </button>
+            </div>
+          </div>
 
-      {/* Main 2-column grid (tighter gap-5) */}
-      <div className="botflow-detail-grid">
-        {/* CỘT TRÁI (7 CỘT) */}
-        <div className="botflow-detail-content space-y-4">
           {/* TAB 1: KNOWLEDGE BASE / RAG */}
           {activeTab === 'knowledge' && (
             <div role="tabpanel" className="space-y-4">
-              {/* Card Nạp kiến thức gọn gàng */}
               <section className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
                   <div className="flex items-center gap-2">
@@ -644,7 +756,6 @@ export function ChatbotDetailPage() {
                     </div>
                   </div>
 
-                  {/* Nút chọn file nhanh dạng inline dropzone */}
                   <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-dashed border-blue-300 bg-blue-50/50 hover:bg-blue-50 text-blue-700 text-[11px] font-semibold transition cursor-pointer">
                     <Upload className="w-3 h-3" aria-hidden="true" />
                     <span>Chọn tệp</span>
@@ -710,7 +821,6 @@ export function ChatbotDetailPage() {
                 </form>
               </section>
 
-              {/* Card Danh sách tài liệu đã nạp */}
               <section className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs">
                 <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
                   <div className="flex items-center gap-2">
@@ -790,228 +900,571 @@ export function ChatbotDetailPage() {
 
           {/* TAB 2: GENERAL CONFIG */}
           {activeTab === 'general' && (
-            <form
-              role="tabpanel"
-              onSubmit={handleSaveGeneral}
-              className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs space-y-3.5"
-            >
-              <div className="pb-2.5 border-b border-slate-100 flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
-                  <Bot className="w-4 h-4" aria-hidden="true" />
-                </div>
-                <h2 className="text-sm font-bold text-slate-900">
-                  Cấu hình tính cách & Mô hình AI
-                </h2>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label
-                    htmlFor="bot-general-name"
-                    className="block text-xs font-semibold text-slate-700 mb-1"
-                  >
-                    Tên Chatbot <span className="text-red-500" aria-hidden="true">*</span>
-                  </label>
-                  <input
-                    id="bot-general-name"
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs sm:text-sm text-slate-900 focus:border-blue-600 focus:outline-none transition"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="bot-general-description"
-                    className="block text-xs font-semibold text-slate-700 mb-1"
-                  >
-                    Mô tả ngắn
-                  </label>
-                  <input
-                    id="bot-general-description"
-                    type="text"
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs sm:text-sm text-slate-900 focus:border-blue-600 focus:outline-none transition"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="bot-general-prompt"
-                  className="block text-xs font-semibold text-slate-700 mb-1"
-                >
-                  System Prompt (Chỉ thị hành vi)
-                </label>
-                <textarea
-                  id="bot-general-prompt"
-                  rows={4}
-                  value={systemPrompt}
-                  onChange={(e) => setSystemPrompt(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 p-2.5 text-xs sm:text-sm text-slate-900 focus:border-blue-600 focus:outline-none transition leading-relaxed"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50/70 p-3 rounded-lg border border-slate-200/70">
-                <div>
-                  <label
-                    htmlFor="bot-general-model"
-                    className="block text-xs font-semibold text-slate-700 mb-1"
-                  >
-                    Model AI
-                  </label>
-                  <select
-                    id="bot-general-model"
-                    value={modelName}
-                    onChange={(e) => setModelName(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs sm:text-sm text-slate-900 bg-white focus:border-blue-600 focus:outline-none"
-                  >
-                    {!models.some((model) => model.id === modelName) && modelName && (
-                      <option value={modelName}>{modelName}</option>
-                    )}
-                    {models.map((model) => (
-                      <option key={model.id} value={model.id}>
-                        {model.displayName}
-                      </option>
-                    ))}
-                  </select>
-                  {modelsError && (
-                    <p className="mt-1 text-[11px] text-red-600" role="alert">
-                      {modelsError}
-                    </p>
-                  )}
-                </div>
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label
-                      htmlFor="bot-general-temperature"
-                      className="block text-xs font-semibold text-slate-700"
-                    >
-                      Temperature
-                    </label>
-                    <span className="font-mono text-xs font-bold text-blue-600">
-                      {temperature}
-                    </span>
+            <div role="tabpanel" className="space-y-4">
+              <form
+                onSubmit={handleSaveGeneral}
+                className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs space-y-3.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                      <Bot className="w-3.5 h-3.5" aria-hidden="true" />
+                    </div>
+                    <h2 className="text-sm font-bold text-slate-900">
+                      Cấu hình tính cách & Mô hình AI
+                    </h2>
                   </div>
-                  <input
-                    id="bot-general-temperature"
-                    type="range"
-                    min="0"
-                    max="1"
-                    step="0.1"
-                    value={temperature}
-                    onChange={(e) => setTemperature(parseFloat(e.target.value))}
-                    className="w-full mt-1.5 accent-blue-600 cursor-pointer"
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="bot-general-name"
+                      className="block text-xs font-semibold text-slate-700 mb-1"
+                    >
+                      Tên Chatbot <span className="text-red-500" aria-hidden="true">*</span>
+                    </label>
+                    <input
+                      id="bot-general-name"
+                      type="text"
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs sm:text-sm text-slate-900 focus:border-blue-600 focus:outline-none transition bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="bot-general-description"
+                      className="block text-xs font-semibold text-slate-700 mb-1"
+                    >
+                      Mô tả ngắn
+                    </label>
+                    <input
+                      id="bot-general-description"
+                      type="text"
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs sm:text-sm text-slate-900 focus:border-blue-600 focus:outline-none transition bg-white"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="bot-general-prompt"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
+                    System Prompt (Chỉ thị hành vi)
+                  </label>
+                  <textarea
+                    id="bot-general-prompt"
+                    rows={5}
+                    value={systemPrompt}
+                    onChange={(e) => setSystemPrompt(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 p-2.5 text-xs sm:text-sm text-slate-900 focus:border-blue-600 focus:outline-none transition leading-relaxed bg-white"
                   />
                 </div>
-              </div>
 
-              <div>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-xs font-semibold shadow-xs transition cursor-pointer"
-                >
-                  <Save className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{saving ? 'Đang lưu...' : 'Lưu thay đổi'}</span>
-                </button>
-              </div>
-            </form>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50/70 p-3 rounded-lg border border-slate-200/70">
+                  <div>
+                    <label
+                      htmlFor="bot-general-model"
+                      className="block text-xs font-semibold text-slate-700 mb-1"
+                    >
+                      Model AI
+                    </label>
+                    <select
+                      id="bot-general-model"
+                      value={modelName}
+                      onChange={(e) => setModelName(e.target.value)}
+                      className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs sm:text-sm text-slate-900 bg-white focus:border-blue-600 focus:outline-none"
+                    >
+                      {!models.some((model) => model.id === modelName) && modelName && (
+                        <option value={modelName}>{modelName}</option>
+                      )}
+                      {models.map((model) => (
+                        <option key={model.id} value={model.id}>
+                          {model.displayName}
+                        </option>
+                      ))}
+                    </select>
+                    {modelsError && (
+                      <p className="mt-1 text-[11px] text-red-600" role="alert">
+                        {modelsError}
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label
+                        htmlFor="bot-general-temperature"
+                        className="block text-xs font-semibold text-slate-700"
+                      >
+                        Temperature
+                      </label>
+                      <span className="font-mono text-xs font-bold text-blue-600">
+                        {temperature}
+                      </span>
+                    </div>
+                    <input
+                      id="bot-general-temperature"
+                      type="range"
+                      min="0"
+                      max="1"
+                      step="0.1"
+                      value={temperature}
+                      onChange={(e) => setTemperature(parseFloat(e.target.value))}
+                      className="w-full mt-1.5 accent-blue-600 cursor-pointer"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <span className="text-[11px] text-slate-400">
+                    Temperature 0.2–0.3 giúp trả lời bám sát dữ liệu RAG
+                  </span>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-xs font-semibold shadow-xs transition cursor-pointer"
+                  >
+                    <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{saving ? 'Đang lưu...' : 'Lưu thay đổi'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
           )}
 
-          {/* TAB 3: DOMAIN ALLOWLIST */}
-          {activeTab === 'domains' && (
-            <div
-              role="tabpanel"
-              className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs space-y-3.5"
-            >
-              <div className="pb-2.5 border-b border-slate-100 flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
-                  <Globe className="w-4 h-4" aria-hidden="true" />
+          {/* TAB 3: WIDGET & EMBED */}
+          {activeTab === 'widget' && (
+            <div role="tabpanel" className="space-y-4">
+              {/* Mã nhúng Website */}
+              <section className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs space-y-3">
+                <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900">
+                      Mã nhúng Website (Embed Script)
+                    </h2>
+                    <p className="text-[11px] text-slate-500">
+                      Dán đoạn mã này vào trước thẻ đóng <code>&lt;/body&gt;</code> của trang web
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyEmbed}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer shrink-0"
+                  >
+                    {copiedEmbed ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                        <span>Đã copy</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Copy mã</span>
+                      </>
+                    )}
+                  </button>
                 </div>
-                <div>
-                  <h2 className="text-sm font-bold text-slate-900">
-                    Tên miền được phép nhúng Widget
-                  </h2>
-                  <p className="text-[11px] text-slate-500">
-                    Để trống nếu cho phép mọi website nhúng widget
-                  </p>
-                </div>
-              </div>
 
-              <form onSubmit={handleAddDomain} className="flex gap-2">
-                <label htmlFor="new-domain-input" className="sr-only">
-                  Tên miền mới
-                </label>
-                <input
-                  id="new-domain-input"
-                  type="text"
-                  required
-                  value={newDomain}
-                  onChange={(e) => setNewDomain(e.target.value)}
-                  placeholder="Ví dụ: localhost:5174 hoặc shopcuaban.vn"
-                  className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-xs sm:text-sm text-slate-900 focus:border-blue-600 focus:outline-none transition"
-                />
-                <button
-                  type="submit"
-                  disabled={addingDomain}
-                  className="inline-flex items-center gap-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer shrink-0"
-                >
-                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Thêm</span>
-                </button>
-              </form>
+                <pre className="bg-slate-900 text-slate-100 rounded-lg p-3 text-xs font-mono overflow-x-auto leading-relaxed">
+                  {embedCode}
+                </pre>
 
-              {domains.length === 0 ? (
-                <p className="text-xs text-slate-500 py-4 text-center bg-slate-50/70 rounded-lg border border-dashed border-slate-200">
-                  Chưa giới hạn tên miền nào.
-                </p>
-              ) : (
-                <div className="divide-y divide-slate-100">
-                  {domains.map((item) => (
-                    <div
-                      key={item.id}
-                      className="py-2 flex items-center justify-between gap-2 text-xs hover:bg-slate-50/70 -mx-1.5 px-2 rounded-lg transition"
-                    >
-                      <span className="inline-flex items-center gap-2 text-slate-800 font-mono min-w-0 break-all">
-                        <Globe className="w-3.5 h-3.5 text-blue-600 shrink-0" aria-hidden="true" />
-                        {item.domain}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveDomain(item.id)}
-                        aria-label={`Xóa domain ${item.domain}`}
-                        className="text-slate-400 hover:text-red-600 hover:bg-red-50 p-1.5 rounded-lg transition cursor-pointer shrink-0"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                      </button>
+                <div className="space-y-2 text-[11px] leading-relaxed text-slate-600">
+                  <p className="font-bold text-slate-900">Chú thích:</p>
+                  <dl className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
+                    <div>
+                      <dt className="font-mono font-semibold text-slate-700">type="module"</dt>
+                      <dd>Tải widget dưới dạng JavaScript module.</dd>
                     </div>
-                  ))}
+                    <div>
+                      <dt className="font-mono font-semibold text-slate-700">src</dt>
+                      <dd>Địa chỉ tệp widget.js mà trình duyệt sẽ tải.</dd>
+                    </div>
+                    <div>
+                      <dt className="font-mono font-semibold text-slate-700">
+                        data-chatbot-id
+                      </dt>
+                      <dd>ID xác định chatbot sẽ được hiển thị trên website.</dd>
+                    </div>
+                    <div>
+                      <dt className="font-mono font-semibold text-slate-700">data-api-url</dt>
+                      <dd>Địa chỉ API dùng để tải cấu hình và gửi tin nhắn.</dd>
+                    </div>
+                    <div>
+                      <dt className="font-mono font-semibold text-slate-700">async</dt>
+                      <dd>Tải widget bất đồng bộ, không chặn trang web hiển thị.</dd>
+                    </div>
+                  </dl>
                 </div>
-              )}
+              </section>
+
+              {/* Form Tùy chỉnh giao diện Widget */}
+              <form
+                onSubmit={handleSaveWidget}
+                className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs space-y-3.5"
+              >
+                <div className="pb-2.5 border-b border-slate-100 flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+                    <MessageSquare className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Tùy chỉnh giao diện Widget
+                  </h2>
+                </div>
+
+                <fieldset>
+                  <legend className="text-xs font-semibold text-slate-700 mb-2">
+                    Biểu tượng nút chat
+                  </legend>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {launcherIconOptions.map(({ id: iconId, label, Icon }) => {
+                      const selected = widgetConfig.launcherIcon === iconId;
+                      return (
+                        <button
+                          key={iconId}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() =>
+                            setWidgetConfig({ ...widgetConfig, launcherIcon: iconId })
+                          }
+                          className={`min-h-11 flex items-center justify-center gap-2 rounded-lg border px-2 py-2 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                            selected
+                              ? 'border-blue-500 bg-blue-50 text-blue-700'
+                              : 'border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:bg-slate-50'
+                          }`}
+                        >
+                          <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="widget-theme-color"
+                      className="block text-xs font-semibold text-slate-700 mb-1"
+                    >
+                      Màu chủ đạo
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="widget-theme-color"
+                        type="color"
+                        value={widgetConfig.themeColor}
+                        onChange={(e) =>
+                          setWidgetConfig({ ...widgetConfig, themeColor: e.target.value })
+                        }
+                        className="h-9 w-11 rounded border border-slate-200 cursor-pointer bg-white"
+                      />
+                      <input
+                        type="text"
+                        value={widgetConfig.themeColor}
+                        onChange={(e) =>
+                          setWidgetConfig({ ...widgetConfig, themeColor: e.target.value })
+                        }
+                        className="flex-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs sm:text-sm font-mono uppercase text-slate-900 focus:border-blue-600 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="widget-position"
+                      className="block text-xs font-semibold text-slate-700 mb-1"
+                    >
+                      Vị trí bong bóng chat
+                    </label>
+                    <select
+                      id="widget-position"
+                      value={widgetConfig.position}
+                      onChange={(e) =>
+                        setWidgetConfig({
+                          ...widgetConfig,
+                          position: e.target.value as 'bottom-right' | 'bottom-left',
+                        })
+                      }
+                      className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs sm:text-sm text-slate-900 bg-white focus:border-blue-600 focus:outline-none"
+                    >
+                      <option value="bottom-right">Góc dưới bên phải</option>
+                      <option value="bottom-left">Góc dưới bên trái</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="widget-bot-title"
+                      className="block text-xs font-semibold text-slate-700 mb-1"
+                    >
+                      Tiêu đề khung chat
+                    </label>
+                    <input
+                      id="widget-bot-title"
+                      type="text"
+                      value={widgetConfig.botTitle}
+                      onChange={(e) =>
+                        setWidgetConfig({ ...widgetConfig, botTitle: e.target.value })
+                      }
+                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs sm:text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="widget-placeholder"
+                      className="block text-xs font-semibold text-slate-700 mb-1"
+                    >
+                      Placeholder ô nhập tin nhắn
+                    </label>
+                    <input
+                      id="widget-placeholder"
+                      type="text"
+                      value={widgetConfig.placeholder}
+                      onChange={(e) =>
+                        setWidgetConfig({ ...widgetConfig, placeholder: e.target.value })
+                      }
+                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs sm:text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="widget-welcome-message"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
+                    Lời chào mở đầu
+                  </label>
+                  <textarea
+                    id="widget-welcome-message"
+                    rows={2}
+                    value={widgetConfig.welcomeMessage}
+                    onChange={(e) =>
+                      setWidgetConfig({ ...widgetConfig, welcomeMessage: e.target.value })
+                    }
+                    className="w-full rounded-lg border border-slate-200 p-2.5 text-xs sm:text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                  />
+                </div>
+
+                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={widgetConfig.showBranding}
+                    onChange={(e) =>
+                      setWidgetConfig({ ...widgetConfig, showBranding: e.target.checked })
+                    }
+                    className="rounded border-slate-300 accent-blue-600"
+                  />
+                  <span>Hiển thị dòng "Powered by BotFlow AI" ở chân widget</span>
+                </label>
+
+                {/* Live Mini Preview */}
+                <div className="pt-2.5 border-t border-slate-100">
+                  <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">
+                    Xem trước giao diện
+                  </p>
+                  <div className="max-w-sm overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                    <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-3 py-2.5">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <div
+                          className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white"
+                          style={{ backgroundColor: widgetConfig.themeColor }}
+                        >
+                          <SelectedLauncherIcon className="h-5 w-5" aria-hidden="true" />
+                          <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-400" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span className="truncate text-xs font-bold text-slate-900">
+                              {widgetConfig.botTitle || bot?.name || 'BotFlow AI'}
+                            </span>
+                            <span className="shrink-0 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                              Live
+                            </span>
+                          </div>
+                          <span className="text-[10px] text-slate-400">Trợ lý AI</span>
+                        </div>
+                      </div>
+                      <span
+                        aria-hidden="true"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500"
+                      >
+                        <X className="h-4 w-4" />
+                      </span>
+                    </div>
+
+                    <div className="min-h-48 space-y-2.5 bg-slate-50 p-3">
+                      <div className="flex items-start gap-2">
+                        <div
+                          className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-white"
+                          style={{ backgroundColor: widgetConfig.themeColor }}
+                        >
+                          <SelectedLauncherIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                        </div>
+                        <div className="max-w-[85%] rounded-xl rounded-tl-sm border border-slate-200 bg-white px-3 py-2 text-xs leading-relaxed text-slate-800">
+                          {widgetConfig.welcomeMessage}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 pl-9">
+                        {[
+                          'Tóm tắt nội dung tài liệu?',
+                          'Chính sách hỗ trợ?',
+                          'Tính năng nổi bật?',
+                        ].map((suggestion) => (
+                          <span
+                            key={suggestion}
+                            className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[10px] text-slate-600"
+                          >
+                            {suggestion}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 border-t border-slate-200 bg-white p-2.5">
+                      <div className="flex min-h-10 min-w-0 flex-1 items-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-400">
+                        <span className="truncate">{widgetConfig.placeholder}</span>
+                      </div>
+                      <span
+                        aria-hidden="true"
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-white"
+                        style={{ backgroundColor: widgetConfig.themeColor }}
+                      >
+                        <Send className="h-4 w-4" />
+                      </span>
+                    </div>
+
+                    {widgetConfig.showBranding && (
+                      <p className="bg-white pb-2 text-center text-[10px] text-slate-400">
+                        Powered by BotFlow AI
+                      </p>
+                    )}
+                  </div>
+                  <div className="mt-2 flex max-w-sm justify-end">
+                    <span
+                      aria-hidden="true"
+                      className="flex h-14 w-14 items-center justify-center rounded-full text-white shadow-sm"
+                      style={{ backgroundColor: widgetConfig.themeColor }}
+                    >
+                      <SelectedLauncherIcon className="h-6 w-6" aria-hidden="true" />
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <button
+                    type="submit"
+                    disabled={savingWidget}
+                    className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-xs font-semibold shadow-xs transition cursor-pointer"
+                  >
+                    <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{savingWidget ? 'Đang lưu...' : 'Lưu giao diện Widget'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {/* TAB 4: DOMAIN ALLOWLIST */}
+          {activeTab === 'domains' && (
+            <div role="tabpanel" className="space-y-4">
+              <section className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                      <Globe className="w-3.5 h-3.5" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-900">
+                        Tên miền được phép nhúng Widget
+                      </h2>
+                      <p className="text-[11px] text-slate-500">
+                        Để trống nếu cho phép mọi website nhúng widget
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <form onSubmit={handleAddDomain} className="flex gap-2">
+                  <label htmlFor="new-domain-input" className="sr-only">
+                    Tên miền mới
+                  </label>
+                  <input
+                    id="new-domain-input"
+                    type="text"
+                    required
+                    value={newDomain}
+                    onChange={(e) => setNewDomain(e.target.value)}
+                    placeholder="Ví dụ: localhost:5174 hoặc shopcuaban.vn"
+                    className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-xs sm:text-sm text-slate-900 focus:border-blue-600 focus:outline-none transition bg-white"
+                  />
+                  <button
+                    type="submit"
+                    disabled={addingDomain}
+                    className="inline-flex items-center gap-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Thêm</span>
+                  </button>
+                </form>
+
+                {domains.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-4 text-center bg-slate-50/70 rounded-lg border border-dashed border-slate-200">
+                    Chưa giới hạn tên miền nào.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {domains.map((item) => (
+                      <div
+                        key={item.id}
+                        className="py-2 flex items-center justify-between gap-2 text-xs hover:bg-slate-50/70 -mx-1.5 px-2 rounded-lg transition"
+                      >
+                        <span className="inline-flex items-center gap-2 text-slate-800 font-mono min-w-0 break-all">
+                          <Globe className="w-3.5 h-3.5 text-blue-600 shrink-0" aria-hidden="true" />
+                          {item.domain}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveDomain(item.id)}
+                          aria-label={`Xóa domain ${item.domain}`}
+                          className="text-slate-400 hover:text-red-600 hover:bg-red-50 p-1.5 rounded-lg transition cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
             </div>
           )}
         </div>
 
-        {/* CỘT PHẢI: LIVE TEST CHAT SANDBOX (5 CỘT - GỌN HƠN) */}
+        {/* CỘT PHẢI: LIVE TEST CHAT SANDBOX */}
         <div className="botflow-live-preview">
           <div className="bg-white rounded-xl border border-slate-200/90 overflow-hidden shadow-md shadow-slate-200/40 flex flex-col">
-            {/* Header gọn */}
             <div className="bg-white px-4 py-2.5 border-b border-slate-200/80 flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="relative shrink-0">
                   <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white">
-                    <Bot className="w-4 h-4" aria-hidden="true" />
+                    <SelectedLauncherIcon className="w-4 h-4" aria-hidden="true" />
                   </div>
                   <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 bg-emerald-500 border-2 border-white rounded-full" />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <h3 className="font-bold text-xs sm:text-sm text-slate-900 truncate">
-                          Test Chatbot Trực Tiếp
+                      Test Chatbot Trực Tiếp
                     </h3>
                     <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
                       Live
@@ -1043,7 +1496,6 @@ export function ChatbotDetailPage() {
               </button>
             </div>
 
-            {/* Khu vực tin nhắn */}
             <div
               role="log"
               aria-live="polite"
@@ -1061,7 +1513,7 @@ export function ChatbotDetailPage() {
                   ) : (
                     <div className="flex items-start gap-2">
                       <div className="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0 mt-0.5">
-                        <Bot className="w-3.5 h-3.5" aria-hidden="true" />
+                        <SelectedLauncherIcon className="w-3.5 h-3.5" aria-hidden="true" />
                       </div>
                       <div className="max-w-[85%] space-y-2">
                         <div className="bg-white border border-slate-200/80 rounded-xl rounded-tl-xs p-2.5 text-xs text-slate-800 leading-relaxed shadow-xs whitespace-pre-wrap break-words">
@@ -1095,7 +1547,6 @@ export function ChatbotDetailPage() {
               <div ref={chatEndRef} />
             </div>
 
-            {/* Thanh nhập liệu */}
             <form
               onSubmit={handleSendTestMessage}
               className="p-2.5 bg-white border-t border-slate-200 flex items-center gap-1.5 shrink-0"

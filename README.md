@@ -64,8 +64,12 @@ botflow-ai/
 │   │   │       ├── chatbots/         # chatbots.routes.ts, chatbots.service.ts
 │   │   │       ├── knowledge/        # knowledge.routes.ts, rag.service.ts, chunker.ts, embeddings.ts
 │   │   │       └── chat/             # chat.routes.ts, chat.service.ts
+│   │   ├── test/                     # unit test (node:test qua tsx)
+│   │   │   ├── chunker.test.ts       # chunkText + estimateTokens
+│   │   │   └── domain.test.ts        # normalizeDomain
 │   │   ├── test-e2e.ts               # script gọi thử API bằng tay (không phải test suite)
 │   │   ├── tsconfig.json
+│   │   ├── tsconfig.test.json        # cấu hình typecheck riêng cho test
 │   │   └── package.json
 │   ├── web/                          # @botflow-ai/web
 │   │   ├── index.html
@@ -83,6 +87,7 @@ botflow-ai/
 │   │   │       ├── LoginPage.tsx
 │   │   │       ├── ChatbotsPage.tsx
 │   │   │       └── ChatbotDetailPage.tsx
+│   │   ├── .env.example              # mẫu VITE_API_URL, VITE_WIDGET_URL
 │   │   ├── tsconfig.json
 │   │   ├── vite.config.ts
 │   │   └── package.json
@@ -101,12 +106,13 @@ botflow-ai/
 │   ├── docker/docker-compose.yml     # postgres + redis chạy được; api/web/worker thiếu Dockerfile
 │   └── nginx/default.conf            # reverse proxy mẫu
 ├── package.json                      # script điều phối toàn monorepo
-├── pnpm-workspace.yaml
+├── pnpm-workspace.yaml               # khai báo apps/* và packages/*
 ├── pnpm-lock.yaml
+├── .env.example                      # mẫu biến môi trường cho API
 └── .gitignore
 ```
 
-Thư mục `packages/` **không còn package nào** — gói shared trước đây đã bị xoá, không có mã nguồn nào phụ thuộc vào nó (trừ script `build` ở `package.json` gốc, xem phần Ghi chú bên dưới).
+Thư mục `packages/` hiện **rỗng** (gói shared cũ đã bị xoá), nhưng `pnpm-workspace.yaml` vẫn khai báo `packages/*`. Không có mã nguồn nào phụ thuộc vào gói shared nữa.
 
 ---
 
@@ -134,14 +140,14 @@ docker compose -f infrastructure/docker/docker-compose.yml up -d postgres redis
 # 2. Cài dependency cho toàn workspace
 pnpm install
 
-# 3. Tạo file biến môi trường cho API
-#    Repo chưa có .env.example — tạo apps/api/.env theo bảng biến môi trường bên dưới.
-#    (Đang có sẵn apps/api/.env và .env ở gốc repo với cấu hình dev.)
+# 3. Tạo file biến môi trường từ mẫu
+cp .env.example apps/api/.env        # rồi điền JWT_SECRET và GEMINI_API_KEY
+cp apps/web/.env.example apps/web/.env
 
 # 4. Áp schema vào database (drizzle-kit push, không có file migration)
 pnpm --filter @botflow-ai/api db:push
 
-# 5. Seed bảng ai_models (id mặc định gemini-4-hydrogen)
+# 5. Seed model mặc định và cập nhật chatbot đang lưu model cũ
 pnpm --filter @botflow-ai/api db:setup:models
 
 # 6. Chạy API (3001) + web (3000) song song
@@ -160,15 +166,24 @@ Sau khi chạy:
 | http://localhost:3001/api/v1 | Gốc các route nghiệp vụ |
 | http://localhost:5174 | Trang demo nhúng widget |
 
-Lưu ý về `dotenv`: API gọi `import 'dotenv/config'`, tức là đọc `.env` theo **thư mục làm việc hiện tại**. Khi chạy `pnpm --filter @botflow-ai/api dev`, CWD là `apps/api`, nên file được nạp là `apps/api/.env`. File `.env` ở gốc repo không được nạp trong trường hợp này.
+Lưu ý về `dotenv`: API gọi `import 'dotenv/config'`, tức là đọc `.env` theo **thư mục làm việc hiện tại**. Khi chạy `pnpm --filter @botflow-ai/api dev`, CWD là `apps/api`, nên file được nạp là `apps/api/.env`. File `.env` ở gốc repo không được nạp trong trường hợp này — chỉ `.env.example` ở gốc là mẫu để sao chép.
 
-Một số script ở `package.json` gốc hiện không dùng được và cần sửa trước khi dựa vào chúng:
+Kiểm tra chất lượng:
 
-| Script | Vấn đề |
+```bash
+pnpm typecheck   # tsc --noEmit cho api, web, widget
+pnpm test        # 14 unit test: chunkText/estimateTokens và normalizeDomain
+```
+
+Các script gốc cần lưu ý:
+
+| Script | Trạng thái |
 |---|---|
-| `build` | Gọi `pnpm --filter @botflow-ai/shared build` — package này không còn tồn tại |
-| `lint` | `pnpm -r lint` nhưng không app nào định nghĩa script `lint` |
-| `dev` | Dùng `&` để chạy song song (cú pháp shell POSIX), không chạy đúng trên PowerShell/cmd |
+| `build` | Chạy được: build lần lượt `api`, `web`, `widget` |
+| `test` / `typecheck` | Chạy được: `pnpm -r --if-present test` và `typecheck` |
+| `lint` | `pnpm -r --if-present lint` nhưng **không app nào định nghĩa script `lint`** — không có gì để chạy |
+| `dev` | Dùng `&` (cú pháp shell POSIX), không chạy song song đúng trên PowerShell/cmd — dùng hai terminal với `pnpm dev:api` và `pnpm dev:web` |
+| `docker:up` | Gọi `up -d` cho toàn bộ compose, sẽ thất bại vì `api`/`web`/`worker` thiếu Dockerfile — dùng `docker compose ... up -d postgres redis` |
 
 ---
 

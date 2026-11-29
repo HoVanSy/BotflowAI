@@ -9,10 +9,25 @@ export interface WidgetMountOptions {
 interface RemoteWidgetConfig {
   themeColor: string;
   position: 'bottom-right' | 'bottom-left';
+  launcherIcon: 'chat' | 'bot' | 'headphones' | 'sparkles';
   welcomeMessage: string;
   placeholder: string;
   botTitle: string;
   showBranding: boolean;
+}
+
+const launcherIconSvg: Record<RemoteWidgetConfig['launcherIcon'], string> = {
+  chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>',
+  bot: '<path d="M12 8V4H8"></path><rect x="3" y="8" width="18" height="12" rx="2"></rect><path d="M10 12h.01"></path><path d="M16 12h.01"></path><path d="M7 16h10"></path>',
+  headphones:
+    '<path d="M3 14v-3a9 9 0 0 1 18 0v3"></path><path d="M5 14h2v6H5a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2Z"></path><path d="M17 14h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-2Z"></path>',
+  sparkles:
+    '<path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z"></path><path d="m19 14 1 2.5 2.5 1-2.5 1L19 21l-1-2.5-2.5-1 2.5-1L19 14Z"></path>',
+};
+
+function createIconMarkup(icon: RemoteWidgetConfig['launcherIcon'], size: number): string {
+  const paths = launcherIconSvg[icon] ?? launcherIconSvg.chat;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 }
 
 function getOrCreateVisitorId(chatbotId: string): string {
@@ -41,6 +56,7 @@ export async function mountBotFlowWidget(options: WidgetMountOptions) {
   let config: RemoteWidgetConfig = {
     themeColor: '#2563eb',
     position: 'bottom-right',
+    launcherIcon: 'chat',
     welcomeMessage: 'Xin chào! Tôi có thể giúp gì cho bạn?',
     placeholder: 'Nhập câu hỏi của bạn...',
     botTitle: 'BotFlow AI',
@@ -86,20 +102,42 @@ export async function mountBotFlowWidget(options: WidgetMountOptions) {
   const headerInfo = document.createElement('div');
   headerInfo.className = 'bf-header-info';
 
+  const headerAvatar = document.createElement('span');
+  headerAvatar.className = 'bf-header-avatar';
+  headerAvatar.innerHTML = createIconMarkup(config.launcherIcon, 20);
+
   const dot = document.createElement('span');
   dot.className = 'bf-dot';
+  headerAvatar.appendChild(dot);
 
   const title = document.createElement('span');
   title.className = 'bf-title';
   title.textContent = config.botTitle;
 
-  headerInfo.append(dot, title);
+  const liveBadge = document.createElement('span');
+  liveBadge.className = 'bf-live';
+  liveBadge.textContent = 'Live';
+
+  const titleRow = document.createElement('div');
+  titleRow.className = 'bf-title-row';
+  titleRow.append(title, liveBadge);
+
+  const subtitle = document.createElement('span');
+  subtitle.className = 'bf-subtitle';
+  subtitle.textContent = 'Trợ lý AI';
+
+  const headerText = document.createElement('div');
+  headerText.className = 'bf-header-text';
+  headerText.append(titleRow, subtitle);
+
+  headerInfo.append(headerAvatar, headerText);
 
   const closeBtn = document.createElement('button');
   closeBtn.className = 'bf-close';
   closeBtn.type = 'button';
   closeBtn.setAttribute('aria-label', 'Đóng khung chat');
-  closeBtn.textContent = '✕';
+  closeBtn.innerHTML =
+    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"></path></svg>';
 
   header.append(headerInfo, closeBtn);
 
@@ -111,6 +149,19 @@ export async function mountBotFlowWidget(options: WidgetMountOptions) {
   messagesBox.setAttribute('aria-label', 'Nội dung hội thoại');
 
   function appendMessage(role: 'user' | 'assistant', initialText: string) {
+    const row = document.createElement('div');
+    row.className = `bf-message-row bf-message-row-${role}`;
+
+    if (role === 'assistant') {
+      const avatar = document.createElement('span');
+      avatar.className = 'bf-message-avatar';
+      avatar.innerHTML = createIconMarkup(config.launcherIcon, 14);
+      row.appendChild(avatar);
+    }
+
+    const content = document.createElement('div');
+    content.className = 'bf-message-content';
+
     const bubble = document.createElement('div');
     bubble.className = `bf-msg ${role === 'user' ? 'bf-msg-user' : 'bf-msg-assistant'}`;
 
@@ -118,10 +169,13 @@ export async function mountBotFlowWidget(options: WidgetMountOptions) {
     textNode.textContent = initialText;
     bubble.appendChild(textNode);
 
-    messagesBox.appendChild(bubble);
+    content.appendChild(bubble);
+    row.appendChild(content);
+    messagesBox.appendChild(row);
     messagesBox.scrollTop = messagesBox.scrollHeight;
 
     return {
+      content,
       appendText(chunk: string) {
         textNode.textContent = (textNode.textContent || '') + chunk;
         messagesBox.scrollTop = messagesBox.scrollHeight;
@@ -142,7 +196,22 @@ export async function mountBotFlowWidget(options: WidgetMountOptions) {
     };
   }
 
-  appendMessage('assistant', config.welcomeMessage);
+  const welcome = appendMessage('assistant', config.welcomeMessage);
+  const suggestions = document.createElement('div');
+  suggestions.className = 'bf-suggestions';
+  for (const text of [
+    'Tóm tắt nội dung tài liệu?',
+    'Chính sách hỗ trợ?',
+    'Tính năng nổi bật?',
+  ]) {
+    const suggestion = document.createElement('button');
+    suggestion.type = 'button';
+    suggestion.className = 'bf-suggestion';
+    suggestion.textContent = text;
+    suggestion.addEventListener('click', () => void sendQuestion(text));
+    suggestions.appendChild(suggestion);
+  }
+  welcome.content.appendChild(suggestions);
 
   // Input form
   const form = document.createElement('form');
@@ -158,7 +227,10 @@ export async function mountBotFlowWidget(options: WidgetMountOptions) {
   const sendBtn = document.createElement('button');
   sendBtn.className = 'bf-send';
   sendBtn.type = 'submit';
-  sendBtn.textContent = 'Gửi';
+  sendBtn.disabled = true;
+  sendBtn.setAttribute('aria-label', 'Gửi tin nhắn');
+  sendBtn.innerHTML =
+    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"></path><path d="M22 2 11 13"></path></svg>';
 
   form.append(input, sendBtn);
   chatWindow.append(header, messagesBox, form);
@@ -174,8 +246,8 @@ export async function mountBotFlowWidget(options: WidgetMountOptions) {
   const launcher = document.createElement('button');
   launcher.className = 'bf-launcher';
   launcher.type = 'button';
-  launcher.setAttribute('aria-label', 'Mở trợ lý AI');
-  launcher.innerHTML = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>`;
+  launcher.setAttribute('aria-label', `Mở chat với ${config.botTitle}`);
+  launcher.innerHTML = createIconMarkup(config.launcherIcon, 26);
 
   container.append(chatWindow, launcher);
   shadow.appendChild(container);
@@ -191,14 +263,11 @@ export async function mountBotFlowWidget(options: WidgetMountOptions) {
     }
   }
 
-  launcher.addEventListener('click', () => toggleWindow());
-  closeBtn.addEventListener('click', () => toggleWindow(false));
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const question = input.value.trim();
+  async function sendQuestion(rawQuestion: string) {
+    const question = rawQuestion.trim();
     if (!question || isStreaming) return;
 
+    suggestions.remove();
     input.value = '';
     isStreaming = true;
     sendBtn.disabled = true;
@@ -235,8 +304,20 @@ export async function mountBotFlowWidget(options: WidgetMountOptions) {
       botBubble.setText(`Lỗi kết nối (${baseUrl}): ${msg}`);
     } finally {
       isStreaming = false;
-      sendBtn.disabled = false;
+      sendBtn.disabled = !input.value.trim();
       input.focus();
     }
+  }
+
+  input.addEventListener('input', () => {
+    sendBtn.disabled = isStreaming || !input.value.trim();
+  });
+
+  launcher.addEventListener('click', () => toggleWindow());
+  closeBtn.addEventListener('click', () => toggleWindow(false));
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    void sendQuestion(input.value);
   });
 }

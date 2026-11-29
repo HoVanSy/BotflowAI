@@ -12,18 +12,22 @@ import {
   updateChatbotInWorkspace,
 } from './chatbots.service.js';
 
+
+
 const uuidSchema = z.string().uuid();
 
 const widgetConfigSchema = z
   .object({
     themeColor: z.string().max(32).optional(),
     position: z.enum(['bottom-right', 'bottom-left']).optional(),
+    launcherIcon: z.enum(['chat', 'bot', 'headphones', 'sparkles']).optional(),
     welcomeMessage: z.string().max(500).optional(),
     placeholder: z.string().max(200).optional(),
     botTitle: z.string().max(100).optional(),
     showBranding: z.boolean().optional(),
   })
   .optional();
+
 
 const createChatbotSchema = z.object({
   workspaceId: uuidSchema,

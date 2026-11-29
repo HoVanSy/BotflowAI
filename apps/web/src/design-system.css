@@ -231,6 +231,7 @@ th {
 .botflow-detail-grid {
   grid-template-columns: minmax(0, 1fr);
   gap: 1.25rem;
+  margin-top: 0.75rem;
 }
 
 .botflow-detail-content,
@@ -340,34 +341,11 @@ th {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .botflow-detail-page {
+  .botflow-detail-grid {
     grid-template-columns: minmax(0, 1.4fr) minmax(15.5rem, 1fr);
-    column-gap: 1.25rem;
-    row-gap: 0.75rem;
-  }
-
-  .botflow-detail-page > .botflow-page-header {
-    grid-column: 1 / -1;
-  }
-
-  .botflow-detail-page > .botflow-page-toolbar {
-    grid-column: 1;
-    justify-content: flex-start;
-    margin-top: 0;
-  }
-
-  .botflow-detail-page > .botflow-detail-grid {
-    display: contents;
-  }
-
-  .botflow-detail-page .botflow-detail-content {
-    grid-column: 1;
-    grid-row: 3;
   }
 
   .botflow-detail-page .botflow-live-preview {
-    grid-column: 2;
-    grid-row: 2 / span 2;
     position: sticky;
     top: 1rem;
   }
@@ -385,12 +363,6 @@ th {
   }
 }
 
-@media (min-width: 840px) {
-  .botflow-detail-grid {
-    grid-template-columns: minmax(0, 1.4fr) minmax(15.5rem, 1fr);
-  }
-}
-
 @media (min-width: 1280px) {
   .botflow-live-preview {
     top: 1.5rem;
@@ -405,14 +377,6 @@ th {
   .botflow-page-header {
     gap: 0.75rem;
     padding: 0.875rem 1rem;
-  }
-
-  .botflow-detail-page > .botflow-page-toolbar {
-    margin-top: 0.75rem;
-  }
-
-  .botflow-detail-page > .botflow-detail-grid {
-    margin-top: 1rem;
   }
 
   th,

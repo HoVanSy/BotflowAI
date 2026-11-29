@@ -1,11 +1,12 @@
 import { and, desc, eq } from 'drizzle-orm';
 import { db } from '../../db/index.js';
 import { chatbotDomains, chatbots } from '../../db/schema.js';
-import { DEFAULT_MODEL_ID } from '../models/models.service.js';
+import { DEFAULT_MODEL_ID, normalizeModelId } from '../models/models.service.js';
 
 export interface WidgetConfig {
   themeColor?: string;
   position?: 'bottom-right' | 'bottom-left';
+  launcherIcon?: 'chat' | 'bot' | 'headphones' | 'sparkles';
   welcomeMessage?: string;
   placeholder?: string;
   botTitle?: string;
@@ -59,7 +60,7 @@ export async function createChatbot(input: CreateChatbotInput) {
       systemPrompt:
         input.systemPrompt ??
         'Bạn là trợ lý AI hữu ích, trả lời chính xác dựa trên tài liệu được cung cấp.',
-      modelName: input.modelName ?? DEFAULT_MODEL_ID,
+      modelName: normalizeModelId(input.modelName),
       temperature: input.temperature ?? 0.3,
       maxTokens: input.maxTokens ?? 1024,
       widgetConfig: (input.widgetConfig ?? {}) as Record<string, unknown>,
@@ -117,7 +118,9 @@ export async function updateChatbotInWorkspace(
       ...(input.name !== undefined ? { name: input.name.trim() } : {}),
       ...(input.description !== undefined ? { description: input.description } : {}),
       ...(input.systemPrompt !== undefined ? { systemPrompt: input.systemPrompt } : {}),
-      ...(input.modelName !== undefined ? { modelName: input.modelName } : {}),
+      ...(input.modelName !== undefined
+        ? { modelName: normalizeModelId(input.modelName) }
+        : {}),
       ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
       ...(input.maxTokens !== undefined ? { maxTokens: input.maxTokens } : {}),
       widgetConfig: nextWidgetConfig as Record<string, unknown>,
