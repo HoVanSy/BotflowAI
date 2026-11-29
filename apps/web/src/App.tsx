@@ -5,6 +5,7 @@ import { LoginPage } from './pages/LoginPage';
 import { ChatbotsPage } from './pages/ChatbotsPage';
 import { ChatbotDetailPage } from './pages/ChatbotDetailPage';
 import { WorkspaceSettingsPage } from './pages/WorkspaceSettingsPage';
+import { AnalyticsPage } from './pages/AnalyticsPage';
 
 function ProtectedRoute() {
   const { user, loading } = useAuth();
@@ -31,6 +32,7 @@ export default function App() {
             <Route element={<DashboardLayout />}>
               <Route index element={<ChatbotsPage />} />
               <Route path="chatbots/:id" element={<ChatbotDetailPage />} />
+              <Route path="analytics" element={<AnalyticsPage />} />
               <Route path="workspace" element={<WorkspaceSettingsPage />} />
             </Route>
           </Route>

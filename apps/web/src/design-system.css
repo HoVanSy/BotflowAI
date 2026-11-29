@@ -28,6 +28,7 @@
 html {
   min-width: 320px;
   min-height: 100%;
+  font-size: 110%;
   background: var(--bf-canvas);
   scroll-behavior: smooth;
 }
@@ -39,16 +40,12 @@ body {
   background: var(--bf-canvas);
   color: var(--bf-ink);
   font-family: inherit;
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.5;
 }
 
 #root {
   min-height: 100vh;
-}
-
-.botflow-dashboard {
-  zoom: 1.2;
 }
 
 button,

@@ -10,6 +10,7 @@ import {
 import { estimateTokens } from '../knowledge/chunker.js';
 import { searchSimilarChunks } from '../knowledge/rag.service.js';
 import { normalizeModelId } from '../models/models.service.js';
+import { assertWorkspaceTokenQuota } from '../analytics/analytics.service.js';
 
 function getGeminiApiKey(): string {
   const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
@@ -158,6 +159,7 @@ export async function streamRagReply(input: {
   }
 
   await verifyDomainAllowlist(bot.id, input.originHeader);
+  await assertWorkspaceTokenQuota(bot.workspaceId);
 
   const conversation = await getOrCreateConversation({
     chatbotId: bot.id,
