@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BarChart3, MessageSquare, MessagesSquare, Zap, AlertTriangle } from 'lucide-react';
+import { BarChart3, MessageSquare, MessagesSquare, Zap, AlertTriangle, Users } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 
@@ -28,6 +28,26 @@ interface AnalyticsResponse {
     status: string;
     tokensUsed: number;
     requestCount: number;
+  }>;
+  memberActivity: Array<{
+    userId: string;
+    fullName: string;
+    email: string;
+    handledConversations: number;
+    closedConversations: number;
+    replyCount: number;
+    firstHandledAt: string | null;
+    lastHandledAt: string | null;
+  }>;
+  chatHistory: Array<{
+    conversationId: string;
+    visitorId: string;
+    chatbotName: string;
+    status: 'waiting_human' | 'human' | 'closed';
+    assignedName: string | null;
+    handoffRequestedAt: string | null;
+    startedAt: string;
+    endedAt: string | null;
   }>;
 }
 
@@ -248,6 +268,112 @@ export function AnalyticsPage() {
               </div>
             )}
           </div>
+
+          {/* Hoạt động hỗ trợ của các thành viên */}
+          <div className="mt-3 bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+              <Users className="h-4 w-4 text-blue-600" aria-hidden="true" />
+              Hoạt động chat của thành viên ({days} ngày)
+            </h2>
+            {!data.memberActivity?.length ? (
+              <p className="py-3 text-xs text-slate-500">
+                Chưa có thành viên nào nhận hoặc trả lời hội thoại hỗ trợ.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-100 text-slate-500">
+                      <th className="py-2 font-semibold">Thành viên</th>
+                      <th className="py-2 text-right font-semibold">Hội thoại đã nhận</th>
+                      <th className="py-2 text-right font-semibold">Tin nhắn nhân viên</th>
+                      <th className="py-2 text-right font-semibold">Đã đóng</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {data.memberActivity.map((member) => (
+                      <tr key={member.userId}>
+                        <td className="py-2.5">
+                          <p className="font-semibold text-slate-900">{member.fullName}</p>
+                          <p className="text-[11px] text-slate-500">{member.email}</p>
+                        </td>
+                        <td className="py-2.5 text-right text-slate-700">
+                          {member.handledConversations.toLocaleString('vi-VN')}
+                        </td>
+                        <td className="py-2.5 text-right text-slate-700">
+                          {member.replyCount.toLocaleString('vi-VN')}
+                        </td>
+                        <td className="py-2.5 text-right font-semibold text-slate-900">
+                          {member.closedConversations.toLocaleString('vi-VN')}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          <div className="mt-3 bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+            <h2 className="text-sm font-bold text-slate-900">
+              Lịch sử chuyển hỗ trợ trực tiếp
+            </h2>
+            {!data.chatHistory?.length ? (
+              <p className="py-3 text-xs text-slate-500">
+                Chưa có hội thoại chuyển sang nhân viên trong khoảng thời gian này.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-100 text-slate-500">
+                      <th className="py-2 font-semibold">Chatbot</th>
+                      <th className="py-2 font-semibold">Khách hàng</th>
+                      <th className="py-2 font-semibold">Nhân viên</th>
+                      <th className="py-2 font-semibold">Trạng thái</th>
+                      <th className="py-2 font-semibold">Thời gian</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {data.chatHistory.map((history) => (
+                      <tr key={history.conversationId}>
+                        <td className="py-2.5 font-semibold text-slate-900">
+                          {history.chatbotName}
+                        </td>
+                        <td className="py-2.5 text-slate-600">
+                          {history.visitorId.slice(0, 10)}...
+                        </td>
+                        <td className="py-2.5 text-slate-600">
+                          {history.assignedName || 'Chưa phân công'}
+                        </td>
+                        <td className="py-2.5">
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            history.status === 'closed'
+                              ? 'bg-slate-100 text-slate-600'
+                              : history.status === 'waiting_human'
+                                ? 'bg-amber-50 text-amber-700'
+                                : 'bg-blue-50 text-blue-700'
+                          }`}>
+                            {history.status === 'waiting_human'
+                              ? 'Đang chờ'
+                              : history.status === 'human'
+                                ? 'Đang hỗ trợ'
+                                : 'Đã đóng'}
+                          </span>
+                        </td>
+                        <td className="py-2.5 text-slate-600">
+                          {new Date(
+                            history.handoffRequestedAt || history.startedAt
+                          ).toLocaleString('vi-VN')}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
         </>
       ) : null}
     </div>

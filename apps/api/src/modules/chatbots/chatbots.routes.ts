@@ -102,8 +102,9 @@ export default async function chatbotsRoutes(fastify: FastifyInstance) {
     await fastify.requireWorkspaceRole(parsed.data.workspaceId, request.user.sub, [
       'owner',
       'admin',
+      'editor',
     ]);
-    const bot = await createChatbot(parsed.data);
+    const bot = await createChatbot({ ...parsed.data, createdBy: request.user.sub });
     return reply.code(201).send({ chatbot: bot });
   });
 
@@ -140,7 +141,7 @@ export default async function chatbotsRoutes(fastify: FastifyInstance) {
       q.data.workspaceId,
       request.headers['x-workspace-id']
     );
-    await fastify.requireWorkspaceRole(workspaceId, request.user.sub, ['owner', 'admin']);
+    await fastify.requireWorkspaceRole(workspaceId, request.user.sub, ['owner', 'admin', 'editor']);
 
     const bot = await updateChatbotInWorkspace(params.data.chatbotId, workspaceId, body.data);
     return reply.send({ chatbot: bot });
@@ -159,7 +160,7 @@ export default async function chatbotsRoutes(fastify: FastifyInstance) {
       q.data.workspaceId,
       request.headers['x-workspace-id']
     );
-    await fastify.requireWorkspaceRole(workspaceId, request.user.sub, ['owner', 'admin']);
+    await fastify.requireWorkspaceRole(workspaceId, request.user.sub, ['owner', 'admin', 'editor']);
 
     await deleteChatbotInWorkspace(params.data.chatbotId, workspaceId);
     return reply.send({ deleted: true });
@@ -198,7 +199,7 @@ export default async function chatbotsRoutes(fastify: FastifyInstance) {
       q.data.workspaceId,
       request.headers['x-workspace-id']
     );
-    await fastify.requireWorkspaceRole(workspaceId, request.user.sub, ['owner', 'admin']);
+    await fastify.requireWorkspaceRole(workspaceId, request.user.sub, ['owner', 'admin', 'editor']);
 
     const domain = await addChatbotDomain(params.data.chatbotId, workspaceId, body.data.domain);
     return reply.code(201).send({ domain });
@@ -219,7 +220,7 @@ export default async function chatbotsRoutes(fastify: FastifyInstance) {
       q.data.workspaceId,
       request.headers['x-workspace-id']
     );
-    await fastify.requireWorkspaceRole(workspaceId, request.user.sub, ['owner', 'admin']);
+    await fastify.requireWorkspaceRole(workspaceId, request.user.sub, ['owner', 'admin', 'editor']);
 
     await removeChatbotDomain(params.data.chatbotId, workspaceId, params.data.domainId);
     return reply.send({ deleted: true });

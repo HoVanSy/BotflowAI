@@ -7,7 +7,7 @@ interface MemberItem {
   userId: string;
   email: string;
   fullName: string;
-  role: 'owner' | 'admin' | 'member';
+  role: 'owner' | 'admin' | 'editor' | 'member';
   joinedAt: string;
 }
 
@@ -25,12 +25,19 @@ export function WorkspaceSettingsPage() {
   const [members, setMembers] = useState<MemberItem[]>([]);
   const [loadingMembers, setLoadingMembers] = useState(true);
   const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState<'admin' | 'member'>('member');
+  const [inviteRole, setInviteRole] = useState<'admin' | 'editor' | 'member'>('member');
   const [inviting, setInviting] = useState(false);
 
   const wsId = currentWorkspace?.id || localStorage.getItem('botflow_workspace_id') || '';
 
-  const isOwner = members.some((m) => m.userId === user?.id && m.role === 'owner');
+  const ownMember = members.find((m) => m.userId === user?.id);
+  const ownRole = (currentWorkspace?.role as 'owner' | 'admin' | 'editor' | 'member' | undefined)
+    || ownMember?.role
+    || null;
+  const isOwner = ownRole === 'owner';
+  const isMember = ownRole === 'member';
+  const isEditor = ownRole === 'editor';
+  const canManageWorkspace = ownRole === 'owner' || ownRole === 'admin';
   const canDeleteWorkspace = isOwner && (workspaces?.length || 0) > 1;
 
   useEffect(() => {
@@ -60,6 +67,10 @@ export function WorkspaceSettingsPage() {
 
   const handleRenameWorkspace = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canManageWorkspace) {
+      alert('Tài khoản Member không có quyền đổi tên hoặc phân quyền Workspace.');
+      return;
+    }
     if (!wsId || !wsName.trim()) return;
     setSavingName(true);
     try {
@@ -123,6 +134,10 @@ export function WorkspaceSettingsPage() {
 
   const handleInviteMember = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canManageWorkspace) {
+      alert('Tài khoản Member không có quyền mời hoặc phân quyền thành viên.');
+      return;
+    }
     if (!wsId || !inviteEmail.trim()) return;
     setInviting(true);
     try {
@@ -139,7 +154,11 @@ export function WorkspaceSettingsPage() {
     }
   };
 
-  const handleChangeRole = async (userId: string, role: 'admin' | 'member') => {
+  const handleChangeRole = async (userId: string, role: 'admin' | 'editor' | 'member') => {
+    if (!canManageWorkspace) {
+      alert('Tài khoản Member không có quyền thay đổi vai trò thành viên.');
+      return;
+    }
     if (!wsId) return;
     try {
       await apiFetch(`/api/v1/workspaces/${wsId}/members/${userId}`, {
@@ -153,6 +172,10 @@ export function WorkspaceSettingsPage() {
   };
 
   const handleRemoveMember = async (userId: string, email: string) => {
+    if (!canManageWorkspace) {
+      alert('Tài khoản Member không có quyền xóa thành viên khỏi Workspace.');
+      return;
+    }
     if (!wsId || !confirm(`Xóa ${email} khỏi Workspace?`)) return;
     try {
       await apiFetch(`/api/v1/workspaces/${wsId}/members/${userId}`, {
@@ -214,17 +237,20 @@ export function WorkspaceSettingsPage() {
               required
               value={wsName}
               onChange={(e) => setWsName(e.target.value)}
-              className="w-full rounded-lg bg-[#f8fafc] border border-[#e2e8f0] px-3 py-2 text-xs text-[#0f172a] placeholder:text-[#94a3b8] focus:bg-white focus:border-[#2563eb] focus:outline-none transition-all"
+              disabled={!canManageWorkspace}
+              className="w-full rounded-lg bg-[#f8fafc] border border-[#e2e8f0] px-3 py-2 text-xs text-[#0f172a] placeholder:text-[#94a3b8] focus:bg-white focus:border-[#2563eb] focus:outline-none transition-all disabled:cursor-not-allowed disabled:text-slate-500"
             />
           </div>
-          <button
-            type="submit"
-            disabled={savingName}
-            className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#e2e8f0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0f172a] transition-colors hover:bg-[#f1f5f9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Save className="h-3.5 w-3.5 text-[#2563eb]" aria-hidden="true" />
-            <span>{savingName ? 'Đang lưu...' : 'Lưu tên Workspace'}</span>
-          </button>
+          {canManageWorkspace && (
+            <button
+              type="submit"
+              disabled={savingName}
+              className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#e2e8f0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0f172a] transition-colors hover:bg-[#f1f5f9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Save className="h-3.5 w-3.5 text-[#2563eb]" aria-hidden="true" />
+              <span>{savingName ? 'Đang lưu...' : 'Lưu tên Workspace'}</span>
+            </button>
+          )}
         </form>
 
         <form
@@ -278,10 +304,11 @@ export function WorkspaceSettingsPage() {
           </span>
         </div>
 
-        <form
-          onSubmit={handleInviteMember}
-          className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,auto)_auto]"
-        >
+        {canManageWorkspace ? (
+          <form
+            onSubmit={handleInviteMember}
+            className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,auto)_auto]"
+          >
           <div className="min-w-0">
             <label htmlFor="invite-email" className="mb-1.5 block text-xs font-medium text-[#0f172a]">
               Email thành viên
@@ -303,10 +330,11 @@ export function WorkspaceSettingsPage() {
             <select
               id="invite-role"
               value={inviteRole}
-              onChange={(e) => setInviteRole(e.target.value as 'admin' | 'member')}
+              onChange={(e) => setInviteRole(e.target.value as 'admin' | 'editor' | 'member')}
               className="w-full rounded-lg bg-[#f8fafc] border border-[#e2e8f0] px-3 py-2 text-xs text-[#0f172a] focus:bg-white focus:border-[#2563eb] focus:outline-none transition-all"
             >
               <option value="member">Member (Chỉ xem & chat)</option>
+              <option value="editor">Editor (Tạo & chỉnh sửa chatbot)</option>
               <option value="admin">Admin (Quản lý bot & dữ liệu)</option>
             </select>
           </div>
@@ -318,7 +346,12 @@ export function WorkspaceSettingsPage() {
             <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{inviting ? 'Đang thêm...' : 'Thêm thành viên'}</span>
           </button>
-        </form>
+          </form>
+        ) : (
+          <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-600">
+            Chỉ Owner hoặc Admin mới có thể mời thành viên và phân quyền.
+          </p>
+        )}
 
         {loadingMembers ? (
           <p aria-live="polite" className="py-3 text-center text-xs text-slate-500">
@@ -342,17 +375,26 @@ export function WorkspaceSettingsPage() {
                       <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
                         Owner
                       </span>
+                    ) : !canManageWorkspace ? (
+                      <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold capitalize text-slate-600">
+                        {m.role === 'admin'
+                          ? 'Admin'
+                          : m.role === 'editor'
+                            ? 'Editor'
+                            : 'Member'}
+                      </span>
                     ) : (
                       <>
                         <select
                           aria-label={`Vai trò của ${m.fullName}`}
                           value={m.role}
                           onChange={(e) =>
-                            handleChangeRole(m.userId, e.target.value as 'admin' | 'member')
+                            handleChangeRole(m.userId, e.target.value as 'admin' | 'editor' | 'member')
                           }
                           className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px]"
                         >
                           <option value="admin">Admin</option>
+                          <option value="editor">Editor</option>
                           <option value="member">Member</option>
                         </select>
                         <button

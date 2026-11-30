@@ -84,7 +84,7 @@ export async function listWorkspaceMembers(workspaceId: string) {
 export async function inviteWorkspaceMember(
   workspaceId: string,
   email: string,
-  role: 'admin' | 'member'
+  role: 'admin' | 'editor' | 'member'
 ) {
   const normalizedEmail = email.trim().toLowerCase();
   const [targetUser] = await db
@@ -134,7 +134,7 @@ export async function inviteWorkspaceMember(
 export async function updateWorkspaceMemberRole(
   workspaceId: string,
   targetUserId: string,
-  role: 'admin' | 'member'
+  role: 'admin' | 'editor' | 'member'
 ) {
   const [member] = await db
     .select()

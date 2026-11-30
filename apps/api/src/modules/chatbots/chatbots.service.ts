@@ -15,6 +15,7 @@ export interface WidgetConfig {
 
 export interface CreateChatbotInput {
   workspaceId: string;
+  createdBy: string;
   name: string;
   description?: string | null;
   systemPrompt?: string;
@@ -55,6 +56,7 @@ export async function createChatbot(input: CreateChatbotInput) {
     .insert(chatbots)
     .values({
       workspaceId: input.workspaceId,
+      createdBy: input.createdBy,
       name: input.name.trim(),
       description: input.description ?? null,
       systemPrompt:

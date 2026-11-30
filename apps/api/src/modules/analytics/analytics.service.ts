@@ -5,6 +5,7 @@ import {
   conversations,
   messages,
   usageLogs,
+  users,
   workspaces,
 } from '../../db/schema.js';
 
@@ -187,6 +188,83 @@ export async function getWorkspaceAnalytics(workspaceId: string, days = 14) {
     .groupBy(chatbots.id, chatbots.name, chatbots.modelName, chatbots.status)
     .orderBy(desc(sql`coalesce(sum(${usageLogs.tokensUsed}), 0)`));
 
+  const memberActivityRows = await db
+    .select({
+      userId: conversations.assignedTo,
+      fullName: users.fullName,
+      email: users.email,
+      handledConversations: sql<number>`count(distinct ${conversations.id})::int`,
+      closedConversations: sql<number>`count(distinct case when ${conversations.status} = 'closed' then ${conversations.id} end)::int`,
+      firstHandledAt: sql<string>`min(${conversations.handoffRequestedAt})`,
+      lastHandledAt: sql<string>`max(coalesce(${conversations.endedAt}, ${conversations.handoffRequestedAt}))`,
+    })
+    .from(conversations)
+    .innerJoin(chatbots, eq(conversations.chatbotId, chatbots.id))
+    .innerJoin(users, eq(conversations.assignedTo, users.id))
+    .where(
+      and(
+        eq(chatbots.workspaceId, workspaceId),
+        gte(conversations.startedAt, rangeStart),
+        sql`${conversations.assignedTo} is not null`
+      )
+    )
+    .groupBy(conversations.assignedTo, users.fullName, users.email)
+    .orderBy(desc(sql`count(distinct ${conversations.id})`));
+
+  const memberReplyRows = await db
+    .select({
+      userId: messages.senderId,
+      replyCount: sql<number>`count(${messages.id})::int`,
+    })
+    .from(messages)
+    .innerJoin(conversations, eq(messages.conversationId, conversations.id))
+    .innerJoin(chatbots, eq(conversations.chatbotId, chatbots.id))
+    .where(
+      and(
+        eq(chatbots.workspaceId, workspaceId),
+        gte(messages.createdAt, rangeStart),
+        eq(messages.role, 'human')
+      )
+    )
+    .groupBy(messages.senderId);
+
+  const replyCountByUser = new Map(
+    memberReplyRows.map((row) => [row.userId, Number(row.replyCount)])
+  );
+  const memberActivity = memberActivityRows.map((row) => ({
+    userId: row.userId,
+    fullName: row.fullName,
+    email: row.email,
+    handledConversations: Number(row.handledConversations),
+    closedConversations: Number(row.closedConversations),
+    replyCount: replyCountByUser.get(row.userId) ?? 0,
+    firstHandledAt: row.firstHandledAt,
+    lastHandledAt: row.lastHandledAt,
+  }));
+
+  const chatHistory = await db
+    .select({
+      conversationId: conversations.id,
+      visitorId: conversations.visitorId,
+      chatbotName: chatbots.name,
+      status: conversations.status,
+      assignedName: users.fullName,
+      handoffRequestedAt: conversations.handoffRequestedAt,
+      startedAt: conversations.startedAt,
+      endedAt: conversations.endedAt,
+    })
+    .from(conversations)
+    .innerJoin(chatbots, eq(conversations.chatbotId, chatbots.id))
+    .leftJoin(users, eq(conversations.assignedTo, users.id))
+    .where(
+      and(
+        eq(chatbots.workspaceId, workspaceId),
+        gte(conversations.startedAt, rangeStart),
+        sql`${conversations.status} <> 'bot'`
+      )
+    )
+    .orderBy(desc(conversations.handoffRequestedAt), desc(conversations.startedAt));
+
   const monthlyTokensUsed = Number(monthUsage?.totalTokens ?? 0);
 
   return {
@@ -207,5 +285,7 @@ export async function getWorkspaceAnalytics(workspaceId: string, days = 14) {
     },
     dailyUsage,
     byChatbot,
+    memberActivity,
+    chatHistory,
   };
 }

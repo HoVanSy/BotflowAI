@@ -1,6 +1,17 @@
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
-import { getPublicWidgetConfig, streamRagReply } from './chat.service.js';
+import {
+  claimConversation,
+  getConversationMessages,
+  getPublicConversationMessages,
+  listWorkspaceConversations,
+  replyAsHuman,
+  requestHumanHandoff,
+  returnConversationToAi,
+  saveVisitorMessage,
+  getPublicWidgetConfig,
+  streamRagReply,
+} from './chat.service.js';
 
 const streamChatSchema = z.object({
   chatbotId: z.string().uuid(),
@@ -37,6 +48,187 @@ export default async function chatRoutes(fastify: FastifyInstance) {
     const config = await getPublicWidgetConfig(params.data.chatbotId, originHeader);
     return reply.send(config);
   });
+
+  // POST /api/v1/chat/handoff
+  fastify.post('/handoff', async (request, reply) => {
+    const parsed = z
+      .object({
+        chatbotId: z.string().uuid(),
+        sessionId: z.string().min(1).max(255),
+      })
+      .safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'ValidationError' });
+    }
+    const result = await requestHumanHandoff(
+      parsed.data.chatbotId,
+      parsed.data.sessionId
+    );
+    return reply.send(result);
+  });
+
+  fastify.post('/visitor-message', async (request, reply) => {
+    const parsed = z
+      .object({
+        chatbotId: z.string().uuid(),
+        sessionId: z.string().min(1).max(255),
+        content: z.string().min(1).max(8000),
+      })
+      .safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'ValidationError' });
+    }
+    const message = await saveVisitorMessage(
+      parsed.data.chatbotId,
+      parsed.data.sessionId,
+      parsed.data.content
+    );
+    return reply.code(201).send({ message });
+  });
+
+  fastify.post('/back-to-ai', async (request, reply) => {
+    const parsed = z
+      .object({
+        chatbotId: z.string().uuid(),
+        sessionId: z.string().min(1).max(255),
+      })
+      .safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'ValidationError' });
+    }
+    const conversation = await returnConversationToAi(
+      parsed.data.chatbotId,
+      parsed.data.sessionId
+    );
+    return reply.send({ conversation });
+  });
+
+  // GET /api/v1/chat/public-messages/:chatbotId?sessionId=...
+  fastify.get('/public-messages/:chatbotId', async (request, reply) => {
+    const params = z
+      .object({ chatbotId: z.string().uuid() })
+      .safeParse(request.params);
+    const query = z
+      .object({ sessionId: z.string().min(1).max(255) })
+      .safeParse(request.query);
+    if (!params.success || !query.success) {
+      return reply.code(400).send({ error: 'ValidationError' });
+    }
+    const messages = await getPublicConversationMessages(
+      params.data.chatbotId,
+      query.data.sessionId
+    );
+    return reply.send({ messages });
+  });
+
+  // Inbox protected routes
+  fastify.get(
+    '/inbox',
+    { onRequest: [fastify.authenticate] },
+    async (request, reply) => {
+      const query = z
+        .object({
+          workspaceId: z.string().uuid(),
+          status: z.enum(['bot', 'waiting_human', 'human', 'closed']).optional(),
+        })
+        .safeParse(request.query);
+      if (!query.success) {
+        return reply.code(400).send({ error: 'ValidationError' });
+      }
+
+      await fastify.requireWorkspaceRole(
+        query.data.workspaceId,
+        request.user.sub,
+        ['owner', 'admin', 'editor', 'member']
+      );
+      const conversations = await listWorkspaceConversations(
+        query.data.workspaceId,
+        query.data.status
+      );
+      return reply.send({ conversations });
+    }
+  );
+
+  fastify.get(
+    '/conversations/:conversationId/messages',
+    { onRequest: [fastify.authenticate] },
+    async (request, reply) => {
+      const params = z
+        .object({ conversationId: z.string().uuid() })
+        .safeParse(request.params);
+      const query = z.object({ workspaceId: z.string().uuid() }).safeParse(request.query);
+      if (!params.success || !query.success) {
+        return reply.code(400).send({ error: 'ValidationError' });
+      }
+
+      await fastify.requireWorkspaceRole(
+        query.data.workspaceId,
+        request.user.sub,
+        ['owner', 'admin', 'editor', 'member']
+      );
+      const messages = await getConversationMessages(
+        params.data.conversationId,
+        query.data.workspaceId
+      );
+      return reply.send({ messages });
+    }
+  );
+
+  fastify.post(
+    '/conversations/:conversationId/claim',
+    { onRequest: [fastify.authenticate] },
+    async (request, reply) => {
+      const params = z
+        .object({ conversationId: z.string().uuid() })
+        .safeParse(request.params);
+      const body = z.object({ workspaceId: z.string().uuid() }).safeParse(request.body);
+      if (!params.success || !body.success) {
+        return reply.code(400).send({ error: 'ValidationError' });
+      }
+      await fastify.requireWorkspaceRole(
+        body.data.workspaceId,
+        request.user.sub,
+        ['owner', 'admin', 'editor', 'member']
+      );
+      const conversation = await claimConversation(
+        params.data.conversationId,
+        body.data.workspaceId,
+        request.user.sub
+      );
+      return reply.send({ conversation });
+    }
+  );
+
+  fastify.post(
+    '/conversations/:conversationId/reply',
+    { onRequest: [fastify.authenticate] },
+    async (request, reply) => {
+      const params = z
+        .object({ conversationId: z.string().uuid() })
+        .safeParse(request.params);
+      const body = z
+        .object({
+          workspaceId: z.string().uuid(),
+          content: z.string().min(1).max(8000),
+        })
+        .safeParse(request.body);
+      if (!params.success || !body.success) {
+        return reply.code(400).send({ error: 'ValidationError' });
+      }
+      await fastify.requireWorkspaceRole(
+        body.data.workspaceId,
+        request.user.sub,
+        ['owner', 'admin', 'editor', 'member']
+      );
+      const message = await replyAsHuman(
+        params.data.conversationId,
+        body.data.workspaceId,
+        request.user.sub,
+        body.data.content
+      );
+      return reply.code(201).send({ message });
+    }
+  );
 
   // POST /api/v1/chat/stream
   fastify.post('/stream', async (request, reply) => {

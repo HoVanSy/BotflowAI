@@ -23,7 +23,7 @@ declare module 'fastify' {
     requireWorkspaceRole: (
       workspaceId: string,
       userId: string,
-      allowedRoles?: Array<'owner' | 'admin' | 'member'>
+      allowedRoles?: Array<'owner' | 'admin' | 'editor' | 'member'>
     ) => Promise<{ role: string }>;
   }
 }
@@ -55,7 +55,12 @@ export default fp(async function authPlugin(fastify: FastifyInstance) {
     async function requireWorkspaceRole(
       workspaceId: string,
       userId: string,
-      allowedRoles: Array<'owner' | 'admin' | 'member'> = ['owner', 'admin', 'member']
+      allowedRoles: Array<'owner' | 'admin' | 'editor' | 'member'> = [
+        'owner',
+        'admin',
+        'editor',
+        'member',
+      ]
     ) {
       const [member] = await db
         .select({ role: workspaceMembers.role })
@@ -76,8 +81,8 @@ export default fp(async function authPlugin(fastify: FastifyInstance) {
         throw err;
       }
 
-      if (!allowedRoles.includes(member.role as 'owner' | 'admin' | 'member')) {
-        const err = new Error('Forbidden: Insufficient workspace permissions') as Error & {
+      if (!allowedRoles.includes(member.role as 'owner' | 'admin' | 'editor' | 'member')) {
+        const err = new Error('Bạn không có quyền thực hiện chức năng quản lý Workspace') as Error & {
           statusCode?: number;
         };
         err.statusCode = 403;

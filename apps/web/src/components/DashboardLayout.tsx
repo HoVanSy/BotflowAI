@@ -1,12 +1,52 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Bot, LogOut, Layers, Menu, X, Settings, BarChart3 } from 'lucide-react';
+import { apiFetch } from '../lib/api';
+import { Bot, LogOut, Layers, Menu, X, Settings, BarChart3, MessageCircle } from 'lucide-react';
 
 export function DashboardLayout() {
   const { user, workspaces, currentWorkspace, selectWorkspace, logout } = useAuth();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [handoffCount, setHandoffCount] = useState(0);
+
+  useEffect(() => {
+    if (!currentWorkspace) {
+      setHandoffCount(0);
+      return;
+    }
+
+    let cancelled = false;
+    const loadHandoffCount = async () => {
+      try {
+        const data = await apiFetch<{
+          conversations?: Array<{ status: string; unreadCount?: number }>;
+        }>(
+          `/api/v1/chat/inbox?workspaceId=${currentWorkspace.id}`
+        );
+        if (cancelled) return;
+        const unreadCount = (data.conversations || []).reduce(
+          (total, conversation) =>
+            total +
+            (conversation.status === 'waiting_human' ||
+            conversation.status === 'human'
+              ? Number(conversation.unreadCount ?? 0)
+              : 0),
+          0
+        );
+        setHandoffCount(unreadCount);
+      } catch {
+        if (!cancelled) setHandoffCount(0);
+      }
+    };
+
+    void loadHandoffCount();
+    const interval = window.setInterval(() => void loadHandoffCount(), 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [currentWorkspace?.id]);
 
   const sidebarContent = (
     <>
@@ -82,6 +122,27 @@ export function DashboardLayout() {
           >
             <Settings className="w-4 h-4 shrink-0" aria-hidden="true" />
             Workspace
+          </Link>
+
+          <Link
+            to="/inbox"
+            onClick={() => setMobileMenuOpen(false)}
+            className={`flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+              location.pathname.startsWith('/inbox')
+                ? 'bg-blue-50 text-blue-700'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 flex-1">Hỗ trợ trực tiếp</span>
+            {handoffCount > 0 && (
+              <span
+                className="flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white"
+                aria-label={`${handoffCount} yêu cầu hỗ trợ`}
+              >
+                {handoffCount > 99 ? '99+' : handoffCount}
+              </span>
+            )}
           </Link>
 
           <Link

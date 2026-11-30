@@ -10,6 +10,8 @@ export interface StreamDonePayload {
   responseTimeMs: number;
   tokensUsed: number;
   citations?: CitationItem[];
+  handoff?: boolean;
+  handoffStatus?: 'waiting_human' | 'human';
 }
 
 export async function streamChatMessage(params: {

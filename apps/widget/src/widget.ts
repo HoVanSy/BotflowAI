@@ -148,11 +148,13 @@ export async function mountBotFlowWidget(options: WidgetMountOptions) {
   messagesBox.setAttribute('aria-live', 'polite');
   messagesBox.setAttribute('aria-label', 'Nội dung hội thoại');
 
-  function appendMessage(role: 'user' | 'assistant', initialText: string) {
+  function appendMessage(role: 'user' | 'assistant' | 'human', initialText: string) {
+    const keepAtBottom =
+      messagesBox.scrollHeight - messagesBox.scrollTop - messagesBox.clientHeight < 80;
     const row = document.createElement('div');
     row.className = `bf-message-row bf-message-row-${role}`;
 
-    if (role === 'assistant') {
+    if (role === 'assistant' || role === 'human') {
       const avatar = document.createElement('span');
       avatar.className = 'bf-message-avatar';
       avatar.innerHTML = createIconMarkup(config.launcherIcon, 14);
@@ -172,17 +174,27 @@ export async function mountBotFlowWidget(options: WidgetMountOptions) {
     content.appendChild(bubble);
     row.appendChild(content);
     messagesBox.appendChild(row);
-    messagesBox.scrollTop = messagesBox.scrollHeight;
+    if (keepAtBottom) {
+      messagesBox.scrollTop = messagesBox.scrollHeight;
+    }
 
     return {
       content,
       appendText(chunk: string) {
         textNode.textContent = (textNode.textContent || '') + chunk;
-        messagesBox.scrollTop = messagesBox.scrollHeight;
+        if (
+          messagesBox.scrollHeight - messagesBox.scrollTop - messagesBox.clientHeight < 80
+        ) {
+          messagesBox.scrollTop = messagesBox.scrollHeight;
+        }
       },
       setText(full: string) {
         textNode.textContent = full;
-        messagesBox.scrollTop = messagesBox.scrollHeight;
+        if (
+          messagesBox.scrollHeight - messagesBox.scrollTop - messagesBox.clientHeight < 80
+        ) {
+          messagesBox.scrollTop = messagesBox.scrollHeight;
+        }
       },
       attachCitations(citations?: CitationItem[]) {
         if (!citations || citations.length === 0) return;
@@ -254,6 +266,121 @@ export async function mountBotFlowWidget(options: WidgetMountOptions) {
 
   let isOpen = false;
   let isStreaming = false;
+  let humanHandoffActive = false;
+  const receivedPublicMessageIds = new Set<string>();
+
+  const backToAiBtn = document.createElement('button');
+  backToAiBtn.type = 'button';
+  backToAiBtn.className = 'bf-back-to-ai';
+  backToAiBtn.textContent = 'Nói chuyện với nhân viên';
+  backToAiBtn.style.display = 'inline-flex';
+  header.appendChild(backToAiBtn);
+
+  void fetch(`${baseUrl}/api/v1/chat/back-to-ai`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      chatbotId: options.chatbotId,
+      sessionId: visitorId,
+    }),
+  }).catch(() => undefined);
+
+  async function requestHumanHandoff() {
+    if (humanHandoffActive) return;
+    suggestions.remove();
+    appendMessage('user', 'Nói chuyện với nhân viên');
+    appendMessage(
+      'assistant',
+      'Đang kết nối bạn với nhân viên hỗ trợ...'
+    );
+
+    try {
+      const res = await fetch(`${baseUrl}/api/v1/chat/handoff`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chatbotId: options.chatbotId,
+          sessionId: visitorId,
+        }),
+      });
+      if (!res.ok) throw new Error(`Máy chủ trả về ${res.status}`);
+      humanHandoffActive = true;
+      backToAiBtn.textContent = 'Quay lại AI';
+      subtitle.textContent = 'Đang chờ nhân viên hỗ trợ';
+    } catch (err) {
+      appendMessage(
+        'assistant',
+        err instanceof Error
+          ? `Không thể yêu cầu nhân viên: ${err.message}`
+          : 'Không thể yêu cầu nhân viên hỗ trợ.'
+      );
+    }
+  }
+
+  backToAiBtn.addEventListener('click', async () => {
+    if (!humanHandoffActive) {
+      await requestHumanHandoff();
+      return;
+    }
+    try {
+      const res = await fetch(`${baseUrl}/api/v1/chat/back-to-ai`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chatbotId: options.chatbotId,
+          sessionId: visitorId,
+        }),
+      });
+      if (!res.ok) throw new Error(`Máy chủ trả về ${res.status}`);
+      humanHandoffActive = false;
+      backToAiBtn.textContent = 'Nói chuyện với nhân viên';
+      subtitle.textContent = 'Trợ lý AI';
+      appendMessage(
+        'assistant',
+        'Cuộc trò chuyện đã quay lại BotFlow AI. Tôi có thể tiếp tục hỗ trợ bạn.'
+      );
+    } catch (err) {
+      appendMessage(
+        'assistant',
+        err instanceof Error
+          ? `Không thể quay lại AI: ${err.message}`
+          : 'Không thể quay lại trò chuyện với AI.'
+      );
+    }
+  });
+
+  async function pollHumanMessages(hydrate = false) {
+    try {
+      const res = await fetch(
+        `${baseUrl}/api/v1/chat/public-messages/${options.chatbotId}?sessionId=${encodeURIComponent(visitorId)}`
+      );
+      if (!res.ok) return;
+      const data = await res.json();
+      const rows = Array.isArray(data.messages) ? data.messages : [];
+      for (const row of rows) {
+        if (!row.id || receivedPublicMessageIds.has(row.id)) continue;
+        receivedPublicMessageIds.add(row.id);
+        if (hydrate) {
+          if (row.role === 'assistant') {
+            if (row.content === config.welcomeMessage) continue;
+            appendMessage('assistant', row.content);
+          } else if (row.role === 'user') {
+            appendMessage('user', row.content);
+          } else if (row.role === 'human') {
+            appendMessage('human', row.content);
+          }
+        } else if (row.role === 'human') {
+          appendMessage('human', row.content);
+          subtitle.textContent = 'Nhân viên hỗ trợ đang trực tuyến';
+        }
+      }
+    } catch {
+      // Tiếp tục thử lại ở chu kỳ tiếp theo.
+    }
+  }
+
+  void pollHumanMessages(true);
+  window.setInterval(() => void pollHumanMessages(false), 3000);
 
   function toggleWindow(forceState?: boolean) {
     isOpen = forceState !== undefined ? forceState : !isOpen;
@@ -273,6 +400,34 @@ export async function mountBotFlowWidget(options: WidgetMountOptions) {
     sendBtn.disabled = true;
 
     appendMessage('user', question);
+
+    if (humanHandoffActive) {
+      try {
+        const res = await fetch(`${baseUrl}/api/v1/chat/visitor-message`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chatbotId: options.chatbotId,
+            sessionId: visitorId,
+            content: question,
+          }),
+        });
+        if (!res.ok) throw new Error(`Máy chủ trả về ${res.status}`);
+      } catch (err) {
+        appendMessage(
+          'assistant',
+          err instanceof Error
+            ? `Không thể gửi cho nhân viên: ${err.message}`
+            : 'Không thể gửi tin nhắn cho nhân viên.'
+        );
+      } finally {
+        isStreaming = false;
+        sendBtn.disabled = !input.value.trim();
+        input.focus();
+      }
+      return;
+    }
+
     const botBubble = appendMessage('assistant', 'Đang suy nghĩ...');
     let hasReceivedToken = false;
 
@@ -291,7 +446,16 @@ export async function mountBotFlowWidget(options: WidgetMountOptions) {
         },
         onDone: (meta) => {
           if (!hasReceivedToken) {
-            botBubble.setText('Xin lỗi, tôi chưa tạo được câu trả lời.');
+            if (meta.handoff) {
+              humanHandoffActive = true;
+              backToAiBtn.textContent = 'Quay lại AI';
+              subtitle.textContent = 'Đang chờ nhân viên hỗ trợ';
+              botBubble.setText(
+                'Đã chuyển yêu cầu của bạn đến nhân viên hỗ trợ.'
+              );
+            } else {
+              botBubble.setText('Xin lỗi, tôi chưa tạo được câu trả lời.');
+            }
           }
           botBubble.attachCitations(meta.citations);
         },

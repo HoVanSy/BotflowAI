@@ -171,6 +171,25 @@ export function createWidgetStyles(themeColor: string, position: 'bottom-right' 
       line-height: 1.3;
     }
 
+    .bf-back-to-ai {
+      border: 1px solid #bfdbfe;
+      background: #eff6ff;
+      color: #1d4ed8;
+      height: 32px;
+      border-radius: 8px;
+      padding: 0 8px;
+      font-size: 10px;
+      font-weight: 700;
+      align-items: center;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .bf-back-to-ai:hover {
+      background: #2563eb;
+      color: #ffffff;
+    }
+
     .bf-close {
       background: #f1f5f9;
       border: none;

@@ -19,11 +19,11 @@ const createWorkspaceSchema = z.object({
 
 const inviteMemberSchema = z.object({
   email: z.string().email(),
-  role: z.enum(['admin', 'member']).default('member'),
+  role: z.enum(['admin', 'editor', 'member']).default('member'),
 });
 
 const updateRoleSchema = z.object({
-  role: z.enum(['admin', 'member']),
+  role: z.enum(['admin', 'editor', 'member']),
 });
 
 export default async function workspacesRoutes(fastify: FastifyInstance) {

@@ -8,6 +8,7 @@ import { useAuth } from '../context/AuthContext';
 export interface Chatbot {
   id: string;
   workspaceId: string;
+  createdBy?: string;
   name: string;
   description?: string;
   systemPrompt?: string;
@@ -17,6 +18,10 @@ export interface Chatbot {
 
 export function ChatbotsPage() {
   const { currentWorkspace } = useAuth();
+  const canEditChatbots =
+    currentWorkspace?.role === 'owner' ||
+    currentWorkspace?.role === 'admin' ||
+    currentWorkspace?.role === 'editor';
   const [chatbots, setChatbots] = useState<Chatbot[]>([]);
   const [models, setModels] = useState<AiModelOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -62,6 +67,10 @@ export function ChatbotsPage() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canEditChatbots) {
+      alert('Tài khoản Member không có quyền tạo hoặc chỉnh sửa Chatbot.');
+      return;
+    }
     if (!currentWorkspace) return;
     setCreating(true);
     try {
@@ -116,14 +125,16 @@ export function ChatbotsPage() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowCreateModal(true)}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-all hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Tạo Chatbot mới</span>
-          </button>
+          {canEditChatbots && (
+            <button
+              type="button"
+              onClick={() => setShowCreateModal(true)}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-all hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Tạo Chatbot mới</span>
+            </button>
+          )}
         </header>
 
         {/* Grid */}
@@ -164,14 +175,16 @@ export function ChatbotsPage() {
             <p className="text-xs text-[#64748b] mt-1 mb-5 max-w-sm mx-auto leading-relaxed">
               Tạo chatbot đầu tiên để thiết lập prompt, huấn luyện dữ liệu RAG và nhúng lên website.
             </p>
-            <button
-              type="button"
-              onClick={() => setShowCreateModal(true)}
-              className="inline-flex items-center gap-1.5 bg-[#2563eb] hover:bg-[#1d4ed8] text-white px-4 py-2 rounded-lg text-xs font-semibold transition-all shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6] focus-visible:ring-offset-2 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" aria-hidden="true" />
-              <span>Tạo Chatbot ngay</span>
-            </button>
+            {canEditChatbots && (
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(true)}
+                className="inline-flex items-center gap-1.5 bg-[#2563eb] hover:bg-[#1d4ed8] text-white px-4 py-2 rounded-lg text-xs font-semibold transition-all shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6] focus-visible:ring-offset-2 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                <span>Tạo Chatbot ngay</span>
+              </button>
+            )}
           </div>
         ) : (
           <div className="botflow-card-grid">

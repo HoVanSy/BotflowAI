@@ -20,6 +20,7 @@ export default async function analyticsRoutes(fastify: FastifyInstance) {
     await fastify.requireWorkspaceRole(parsed.data.workspaceId, request.user.sub, [
       'owner',
       'admin',
+      'editor',
       'member',
     ]);
 

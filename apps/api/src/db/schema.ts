@@ -22,6 +22,7 @@ export const planEnum = pgEnum('plan', ['free', 'pro', 'enterprise']);
 export const workspaceMemberRoleEnum = pgEnum('workspace_member_role', [
   'owner',
   'admin',
+  'editor',
   'member',
 ]);
 
@@ -48,7 +49,15 @@ export const documentStatusEnum = pgEnum('document_status', [
 export const messageRoleEnum = pgEnum('message_role', [
   'user',
   'assistant',
+  'human',
   'system',
+]);
+
+export const conversationStatusEnum = pgEnum('conversation_status', [
+  'bot',
+  'waiting_human',
+  'human',
+  'closed',
 ]);
 
 export const aiModels = pgTable('ai_models', {
@@ -121,6 +130,9 @@ export const chatbots = pgTable(
     workspaceId: uuid('workspace_id')
       .notNull()
       .references(() => workspaces.id, { onDelete: 'cascade' }),
+    createdBy: uuid('created_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
     name: varchar('name', { length: 255 }).notNull(),
     description: text('description'),
     systemPrompt: text('system_prompt').notNull().default('You are a helpful assistant.'),
@@ -244,6 +256,11 @@ export const conversations = pgTable(
       .references(() => chatbots.id, { onDelete: 'cascade' }),
     visitorId: varchar('visitor_id', { length: 255 }).notNull(),
     metadata: jsonb('metadata'),
+    status: conversationStatusEnum('status').default('bot').notNull(),
+    assignedTo: uuid('assigned_to').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    handoffRequestedAt: timestamp('handoff_requested_at', { withTimezone: true }),
     startedAt: timestamp('started_at', { withTimezone: true }).defaultNow().notNull(),
     endedAt: timestamp('ended_at', { withTimezone: true }),
   },
@@ -265,8 +282,13 @@ export const messages = pgTable(
       .notNull()
       .references(() => conversations.id, { onDelete: 'cascade' }),
     role: messageRoleEnum('role').notNull(),
+    senderId: uuid('sender_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
     content: text('content').notNull(),
     tokensUsed: integer('tokens_used').default(0).notNull(),
+    readByStaff: boolean('read_by_staff').default(false).notNull(),
+    readByVisitor: boolean('read_by_visitor').default(false).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => ({

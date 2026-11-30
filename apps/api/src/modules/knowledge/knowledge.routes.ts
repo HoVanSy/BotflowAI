@@ -90,6 +90,7 @@ export default async function knowledgeRoutes(fastify: FastifyInstance) {
     await fastify.requireWorkspaceRole(parsed.data.workspaceId, request.user.sub, [
       'owner',
       'admin',
+      'editor',
     ]);
     const kb = await createKnowledgeBase(parsed.data);
     return reply.code(201).send({ knowledgeBase: kb });
@@ -105,6 +106,7 @@ export default async function knowledgeRoutes(fastify: FastifyInstance) {
     await fastify.requireWorkspaceRole(parsed.data.workspaceId, request.user.sub, [
       'owner',
       'admin',
+      'editor',
     ]);
     const doc = await ingestRawTextDocument(parsed.data);
     return reply.code(202).send({ document: doc, queued: true });

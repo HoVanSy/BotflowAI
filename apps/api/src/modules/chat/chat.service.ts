@@ -1,4 +1,4 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { db } from '../../db/index.js';
 import {
   chatbotDomains,
@@ -6,6 +6,7 @@ import {
   conversations,
   messages,
   usageLogs,
+  users,
 } from '../../db/schema.js';
 import { estimateTokens } from '../knowledge/chunker.js';
 import { searchSimilarChunks } from '../knowledge/rag.service.js';
@@ -100,9 +101,10 @@ export async function getOrCreateConversation(input: {
 
 export async function saveMessage(input: {
   conversationId: string;
-  role: 'user' | 'assistant' | 'system';
+  role: 'user' | 'assistant' | 'human' | 'system';
   content: string;
   tokensUsed?: number;
+  senderId?: string;
 }) {
   const [saved] = await db
     .insert(messages)
@@ -111,6 +113,7 @@ export async function saveMessage(input: {
       role: input.role,
       content: input.content,
       tokensUsed: input.tokensUsed ?? 0,
+      senderId: input.senderId,
     })
     .returning();
 
@@ -173,6 +176,18 @@ export async function streamRagReply(input: {
     content: input.message,
     tokensUsed: userTokens,
   });
+
+  if (conversation.status === 'waiting_human' || conversation.status === 'human') {
+    return {
+      conversationId: conversation.id,
+      messageId: null,
+      responseTimeMs: Date.now() - startedAt,
+      tokensUsed: userTokens,
+      handoff: true,
+      handoffStatus: conversation.status,
+      citations: [],
+    };
+  }
 
   const history = await getRecentHistory(conversation.id, 8);
   const retrieved = await searchSimilarChunks({
@@ -372,4 +387,240 @@ export async function getPublicWidgetConfig(chatbotId: string, originHeader?: st
       showBranding: rawConfig.showBranding !== false,
     },
   };
+}
+
+export async function requestHumanHandoff(chatbotId: string, sessionId: string) {
+  const conversation = await getOrCreateConversation({
+    chatbotId,
+    visitorId: sessionId,
+  });
+
+  await db
+    .update(conversations)
+    .set({
+      status: 'waiting_human',
+      handoffRequestedAt: new Date(),
+    })
+    .where(eq(conversations.id, conversation.id));
+
+  await saveMessage({
+    conversationId: conversation.id,
+    role: 'assistant',
+    content:
+      'Đã ghi nhận yêu cầu trò chuyện trực tiếp. Nhân viên hỗ trợ sẽ tham gia hội thoại sớm.',
+  });
+
+  return { conversationId: conversation.id, status: 'waiting_human' };
+}
+
+export async function listWorkspaceConversations(
+  workspaceId: string,
+  status?: 'bot' | 'waiting_human' | 'human' | 'closed'
+) {
+  const query = db
+    .select({
+      id: conversations.id,
+      chatbotId: conversations.chatbotId,
+      chatbotName: chatbots.name,
+      visitorId: conversations.visitorId,
+      status: conversations.status,
+      assignedTo: conversations.assignedTo,
+      assignedName: users.fullName,
+      handoffRequestedAt: conversations.handoffRequestedAt,
+      startedAt: conversations.startedAt,
+      endedAt: conversations.endedAt,
+    })
+    .from(conversations)
+    .innerJoin(chatbots, eq(conversations.chatbotId, chatbots.id))
+    .leftJoin(users, eq(conversations.assignedTo, users.id))
+    .where(
+      status
+        ? and(eq(chatbots.workspaceId, workspaceId), eq(conversations.status, status))
+        : eq(chatbots.workspaceId, workspaceId)
+    )
+    .orderBy(desc(conversations.handoffRequestedAt), desc(conversations.startedAt));
+
+  const rows = await query;
+  return Promise.all(
+    rows.map(async (row) => {
+      const [unread] = await db
+        .select({
+          unreadCount: sql<number>`count(*)::int`,
+        })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.conversationId, row.id),
+            eq(messages.role, 'user'),
+            eq(messages.readByStaff, false)
+          )
+        );
+      return {
+        ...row,
+        unreadCount: Number(unread?.unreadCount ?? 0),
+      };
+    })
+  );
+}
+
+async function assertConversationInWorkspace(conversationId: string, workspaceId: string) {
+  const [row] = await db
+    .select({ id: conversations.id })
+    .from(conversations)
+    .innerJoin(chatbots, eq(conversations.chatbotId, chatbots.id))
+    .where(
+      and(
+        eq(conversations.id, conversationId),
+        eq(chatbots.workspaceId, workspaceId)
+      )
+    )
+    .limit(1);
+
+  if (!row) {
+    const err = new Error('Không tìm thấy hội thoại trong Workspace') as Error & {
+      statusCode?: number;
+    };
+    err.statusCode = 404;
+    throw err;
+  }
+}
+
+export async function getConversationMessages(
+  conversationId: string,
+  workspaceId: string
+) {
+  await assertConversationInWorkspace(conversationId, workspaceId);
+
+  await db
+    .update(messages)
+    .set({ readByStaff: true })
+    .where(
+      and(
+        eq(messages.conversationId, conversationId),
+        eq(messages.role, 'user')
+      )
+    );
+
+  return db
+    .select({
+      id: messages.id,
+      role: messages.role,
+      senderId: messages.senderId,
+      senderName: users.fullName,
+      content: messages.content,
+      createdAt: messages.createdAt,
+    })
+    .from(messages)
+    .leftJoin(users, eq(messages.senderId, users.id))
+    .where(eq(messages.conversationId, conversationId))
+    .orderBy(asc(messages.createdAt));
+}
+
+export async function claimConversation(
+  conversationId: string,
+  workspaceId: string,
+  agentUserId: string
+) {
+  await assertConversationInWorkspace(conversationId, workspaceId);
+
+  const [updated] = await db
+    .update(conversations)
+    .set({
+      status: 'human',
+      assignedTo: agentUserId,
+    })
+    .where(eq(conversations.id, conversationId))
+    .returning();
+
+  return updated;
+}
+
+export async function replyAsHuman(
+  conversationId: string,
+  workspaceId: string,
+  agentUserId: string,
+  content: string
+) {
+  await assertConversationInWorkspace(conversationId, workspaceId);
+
+  await db
+    .update(conversations)
+    .set({ status: 'human', assignedTo: agentUserId })
+    .where(eq(conversations.id, conversationId));
+
+  return saveMessage({
+    conversationId,
+    role: 'human',
+    senderId: agentUserId,
+    content: content.trim(),
+  });
+}
+
+export async function getPublicConversationMessages(
+  chatbotId: string,
+  sessionId: string
+) {
+  const conversation = await getOrCreateConversation({
+    chatbotId,
+    visitorId: sessionId,
+  });
+
+  await db
+    .update(messages)
+    .set({ readByVisitor: true })
+    .where(
+      and(
+        eq(messages.conversationId, conversation.id),
+        eq(messages.role, 'human')
+      )
+    );
+
+  return db
+    .select({
+      id: messages.id,
+      role: messages.role,
+      content: messages.content,
+      createdAt: messages.createdAt,
+    })
+    .from(messages)
+    .where(eq(messages.conversationId, conversation.id))
+    .orderBy(asc(messages.createdAt));
+}
+
+export async function saveVisitorMessage(
+  chatbotId: string,
+  sessionId: string,
+  content: string
+) {
+  const conversation = await getOrCreateConversation({
+    chatbotId,
+    visitorId: sessionId,
+  });
+
+  return saveMessage({
+    conversationId: conversation.id,
+    role: 'user',
+    content: content.trim(),
+  });
+}
+
+export async function returnConversationToAi(
+  chatbotId: string,
+  sessionId: string
+) {
+  const conversation = await getOrCreateConversation({
+    chatbotId,
+    visitorId: sessionId,
+  });
+
+  const [updated] = await db
+    .update(conversations)
+    .set({
+      status: 'bot',
+      assignedTo: null,
+    })
+    .where(eq(conversations.id, conversation.id))
+    .returning();
+
+  return updated;
 }
