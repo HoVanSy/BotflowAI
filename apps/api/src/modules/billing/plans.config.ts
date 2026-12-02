@@ -6,6 +6,7 @@ export interface PlanDefinition {
   monthlyTokenLimit: number;
   monthlyMessageEstimate: number;
   maxChatbots: number;
+  apiAccess: boolean;
   popular?: boolean;
   features: string[];
 }
@@ -19,6 +20,7 @@ export const SUBSCRIPTION_PLANS: Record<PlanDefinition['id'], PlanDefinition> = 
     monthlyTokenLimit: 100_000,
     monthlyMessageEstimate: 200,
     maxChatbots: 1,
+    apiAccess: false,
     features: [
       '100.000 tokens / tháng (~200 tin trả lời)',
       'Số trợ lý AI tối đa: 1',
@@ -33,6 +35,7 @@ export const SUBSCRIPTION_PLANS: Record<PlanDefinition['id'], PlanDefinition> = 
     monthlyTokenLimit: 2_500_000,
     monthlyMessageEstimate: 5_000,
     maxChatbots: 1,
+    apiAccess: false,
     features: [
       '5.000 tin trả lời / tháng (2.5M tokens)',
       'Số trợ lý AI tối đa: 1',
@@ -47,6 +50,7 @@ export const SUBSCRIPTION_PLANS: Record<PlanDefinition['id'], PlanDefinition> = 
     monthlyTokenLimit: 5_000_000,
     monthlyMessageEstimate: 10_000,
     maxChatbots: 2,
+    apiAccess: false,
     popular: true,
     features: [
       '10.000 tin trả lời / tháng (5M tokens)',
@@ -62,10 +66,12 @@ export const SUBSCRIPTION_PLANS: Record<PlanDefinition['id'], PlanDefinition> = 
     monthlyTokenLimit: 12_500_000,
     monthlyMessageEstimate: 25_000,
     maxChatbots: 5,
+    apiAccess: true,
     features: [
       '25.000 tin trả lời / tháng (12.5M tokens)',
       'Số trợ lý AI tối đa: 5',
       'Đầy đủ tính năng & ưu tiên xử lý RAG',
+      'API key cho ứng dụng mobile và tích hợp riêng',
     ],
   },
   premium: {
@@ -76,10 +82,12 @@ export const SUBSCRIPTION_PLANS: Record<PlanDefinition['id'], PlanDefinition> = 
     monthlyTokenLimit: 25_000_000,
     monthlyMessageEstimate: 50_000,
     maxChatbots: 10,
+    apiAccess: true,
     features: [
       '50.000 tin trả lời / tháng (25M tokens)',
       'Số trợ lý AI tối đa: 10',
       'Đầy đủ tính năng & hỗ trợ kỹ thuật riêng',
+      'API key cho ứng dụng mobile và tích hợp riêng',
     ],
   },
 };

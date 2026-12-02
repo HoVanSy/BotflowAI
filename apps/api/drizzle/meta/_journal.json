@@ -22,6 +22,20 @@
       "when": 1796178329258,
       "tag": "0002_sync-plan-enum",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796184533027,
+      "tag": "0003_add_website_sources_api_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796186736059,
+      "tag": "0004_add_document_error_message",
+      "breakpoints": true
     }
   ]
 }

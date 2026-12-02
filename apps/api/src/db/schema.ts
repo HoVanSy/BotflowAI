@@ -177,6 +177,30 @@ export const chatbotDomains = pgTable(
   })
 );
 
+export const chatbotApiKeys = pgTable(
+  'chatbot_api_keys',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    chatbotId: uuid('chatbot_id')
+      .notNull()
+      .references(() => chatbots.id, { onDelete: 'cascade' }),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    name: varchar('name', { length: 100 }).notNull(),
+    keyPrefix: varchar('key_prefix', { length: 32 }).notNull(),
+    keyHash: varchar('key_hash', { length: 64 }).notNull().unique(),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => ({
+    workspaceIdx: index('idx_chatbot_api_keys_workspace').on(table.workspaceId),
+    chatbotIdx: index('idx_chatbot_api_keys_chatbot').on(table.chatbotId),
+  })
+);
+
 // ─────────────────────────────────────────────
 // 6. knowledge_bases
 // ─────────────────────────────────────────────
@@ -212,6 +236,8 @@ export const documents = pgTable(
     name: varchar('name', { length: 255 }).notNull(),
     mimeType: varchar('mime_type', { length: 100 }),
     sizeBytes: integer('size_bytes'),
+    sourceUrl: varchar('source_url', { length: 2048 }),
+    errorMessage: text('error_message'),
     status: documentStatusEnum('status').default('pending').notNull(),
     rawText: text('raw_text'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -345,6 +371,8 @@ export type AiModel = typeof aiModels.$inferSelect;
 export type NewAiModel = typeof aiModels.$inferInsert;
 
 export type ChatbotDomain = typeof chatbotDomains.$inferSelect;
+
+export type ChatbotApiKey = typeof chatbotApiKeys.$inferSelect;
 
 export type KnowledgeBase = typeof knowledgeBases.$inferSelect;
 

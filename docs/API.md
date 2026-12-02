@@ -30,15 +30,22 @@
 | 13 | POST | `/api/v1/chatbots/:chatbotId/domains` | JWT | `owner`/`admin` | 201 |
 | 14 | DELETE | `/api/v1/chatbots/:chatbotId/domains/:domainId` | JWT | `owner`/`admin` | 200 |
 | 15 | GET | `/api/v1/knowledge/bases` | JWT | `member`+ | 200 |
-| 16 | POST | `/api/v1/knowledge/bases` | JWT | `owner`/`admin` | 201 |
-| 17 | POST | `/api/v1/knowledge/documents/text` | JWT | `owner`/`admin` | 202 |
+| 16 | POST | `/api/v1/knowledge/bases` | JWT | `owner`/`admin`/`editor` | 201 |
+| 17 | POST | `/api/v1/knowledge/documents/text` | JWT | `owner`/`admin`/`editor` | 202 |
 | 18 | GET | `/api/v1/knowledge/documents` | JWT | `member`+ | 200 |
 | 19 | POST | `/api/v1/knowledge/search` | JWT | `member`+ | 200 |
-| 20 | GET | `/api/v1/chat/widget-config/:chatbotId` | Không | — (domain allowlist) | 200 |
-| 21 | POST | `/api/v1/chat/stream` | Không | — (domain allowlist) | 200 (SSE) |
+| 20 | GET | `/api/v1/chat/widget-config/:chatbotId` | Không | — (domain allowlist) | 200, 403 |
+| 21 | POST | `/api/v1/chat/stream` | Không | — (domain allowlist) | 200 (SSE), 403, 429 |
 | 22 | GET | `/health` | Không | — | 200 |
+| 23 | POST | `/api/v1/knowledge/documents/url` | JWT | `owner`/`admin`/`editor` | 202 |
+| 24 | GET | `/api/v1/chatbots/:chatbotId/api-keys` | JWT | `owner`/`admin` | 200 |
+| 25 | POST | `/api/v1/chatbots/:chatbotId/api-keys` | JWT | `owner`/`admin`, Edition/Premium | 201 |
+| 26 | DELETE | `/api/v1/chatbots/:chatbotId/api-keys/:apiKeyId` | JWT | `owner`/`admin` | 200 |
+| 27 | POST | `/api/v1/client/chat` | API key | — | 200, 401, 429 |
 
 `member`+ nghĩa là cả ba role `owner`, `admin`, `member` đều được.
+
+Trong production, mọi endpoint công khai của widget yêu cầu `Origin` hoặc `Referer` khớp domain đã khai báo cho chatbot; chatbot chưa có domain sẽ bị từ chối. `/chat/stream` và `/chat/visitor-message` dùng chung giới hạn 15 request/phút/IP và trả `429` khi vượt ngưỡng.
 
 ### 1.1. Cách xác định workspace
 
@@ -57,7 +64,7 @@ Nếu user không thuộc workspace nào, API trả `400` với `message: "No wo
 | `Authorization` | Với endpoint JWT | `Bearer <accessToken>` |
 | `x-workspace-id` | Không | Chọn workspace khi request không có query `workspaceId` |
 | `Content-Type` | Khi có body | `application/json` |
-| `Origin` / `Referer` | Với endpoint chat công khai (nếu chatbot có allowlist) | Dùng để kiểm tra domain |
+| `Origin` / `Referer` | Với endpoint widget công khai trong production | Hostname phải khớp domain allowlist của chatbot; production không cho phép allowlist rỗng |
 
 ---
 
@@ -552,6 +559,7 @@ Response `200`:
 ```
 
 `status` đi theo chuỗi `pending` → `processing` → `ready` | `error`. Dashboard dùng endpoint này để poll tiến độ.
+Nếu xử lý thất bại, `errorMessage` chứa lý do đã chuẩn hoá để người dùng biết cần đổi URL, kiểm tra quota, hoặc thử lại sau; trường này là `null` khi không có lỗi.
 
 ### 3.19. `POST /api/v1/knowledge/search`
 
@@ -601,6 +609,8 @@ Lỗi: `400`, `403`, `500` nếu gọi Gemini embedding thất bại (message ch
 
 Công khai. Widget gọi endpoint này khi khởi tạo. Không kiểm tra `chatbot.status`.
 
+Trong production, domain phải được khai báo trong allowlist của chatbot; thiếu `Origin`/`Referer` hoặc domain không khớp sẽ trả `403`.
+
 Response `200`:
 
 ```json
@@ -643,9 +653,9 @@ Request:
 | `sessionId` | string | Không | 1–255, mặc định `"default-session"`. Chính là `visitor_id` của hội thoại |
 | `message` | string | Có | 1–8000 |
 
-Luồng xử lý: kiểm tra chatbot tồn tại → `status = active` → domain allowlist → lấy/tạo hội thoại theo `(chatbotId, sessionId)` → lưu tin nhắn user → lấy 8 tin nhắn gần nhất → tìm 5 chunk liên quan → gọi Gemini stream → lưu tin nhắn assistant → ghi `usage_logs`.
+Luồng xử lý: kiểm tra domain trước khi mở SSE → kiểm tra chatbot tồn tại và `status = active` → lấy/tạo hội thoại theo `(chatbotId, sessionId)` → lưu tin nhắn user → lấy 8 tin nhắn gần nhất → tìm 5 chunk liên quan → gọi Gemini stream → lưu tin nhắn assistant → ghi `usage_logs`.
 
-Lỗi trước khi stream: `400` JSON. Lỗi trong stream: `event: error`.
+Lỗi trước khi stream: `400` JSON khi dữ liệu sai, `403` nếu domain không được phép, `429` nếu vượt giới hạn gửi tin. Lỗi trong stream: `event: error`.
 
 ### 3.22. `GET /health`
 
@@ -656,6 +666,85 @@ Response `200`:
 ```
 
 Không kiểm tra kết nối PostgreSQL/Redis — chỉ xác nhận tiến trình HTTP còn sống.
+
+### 3.23. `POST /api/v1/knowledge/documents/url`
+
+Thêm URL trang HTML hoặc sitemap vào knowledge base. Trả `202` khi job đã được đưa vào BullMQ; theo dõi trạng thái bằng `GET /api/v1/knowledge/documents`.
+
+Request:
+
+```json
+{
+  "workspaceId": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+  "chatbotId": "8ac099e3-edb4-44e0-a95b-a8f9e7f539dd",
+  "knowledgeBaseId": "b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e",
+  "url": "https://example.com/sitemap.xml"
+}
+```
+
+| Trường | Kiểu | Bắt buộc | Ràng buộc |
+|---|---|---|---|
+| `workspaceId` | uuid | Có | — |
+| `chatbotId` | uuid | Có | Phải thuộc workspace |
+| `knowledgeBaseId` | uuid | Có | Phải thuộc chatbot |
+| `url` | URL | Có | HTTP/HTTPS, tối đa 2048 ký tự |
+
+Crawler chỉ đọc HTML tĩnh và sitemap trên cùng origin; tối đa 50 trang, 5 sitemap, 1 MB mỗi phản hồi và 200.000 ký tự tổng cộng. Chỉ cổng HTTP/HTTPS mặc định được chấp nhận; DNS phải phân giải tới IP công khai; redirect phải giữ hostname/cổng và không được hạ HTTPS xuống HTTP. Không thực thi JavaScript, tải tài nguyên trang hay theo link sang domain khác.
+
+Lỗi: `400` (URL/input không hợp lệ), `403` (địa chỉ không công khai hoặc redirect không được phép), `404` (chatbot/knowledge base không thuộc workspace), `413` (phản hồi vượt kích thước), `202` khi đã xếp hàng. Lỗi phát sinh trong lúc crawl được ghi vào trạng thái tài liệu `error`.
+
+### 3.24. `GET /api/v1/chatbots/:chatbotId/api-keys`
+
+Liệt kê key của chatbot. Yêu cầu JWT, `workspaceId` dạng UUID trong query và role `owner` hoặc `admin`. Secret gốc không bao giờ được trả về từ API liệt kê.
+
+Response `200`:
+
+```json
+{
+  "apiKeys": [
+    {
+      "id": "c3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f",
+      "name": "Ứng dụng iOS",
+      "keyPrefix": "bf_live_12345678",
+      "createdAt": "2026-01-15T09:30:00.000Z",
+      "lastUsedAt": null,
+      "revokedAt": null
+    }
+  ]
+}
+```
+
+### 3.25. `POST /api/v1/chatbots/:chatbotId/api-keys`
+
+Tạo API key `bf_live_...`; chỉ workspace gói Edition/Premium được tạo key. Yêu cầu JWT và role `owner` hoặc `admin`.
+
+Request: `{ "workspaceId": "<uuid>", "name": "Ứng dụng iOS" }` (`name`: 1–100 ký tự).
+
+Response `201` trả `apiKey` gồm `id`, `name`, `keyPrefix`, `createdAt` và `secret`. **Secret chỉ hiển thị một lần**; database chỉ lưu SHA-256 hash. Sao chép và cất secret ở nơi an toàn.
+
+Lỗi: `400` (validate), `403` (thiếu quyền hoặc plan không hỗ trợ), `404` (chatbot không thuộc workspace).
+
+### 3.26. `DELETE /api/v1/chatbots/:chatbotId/api-keys/:apiKeyId`
+
+Thu hồi key (soft revoke), không xóa lịch sử. Yêu cầu JWT, `workspaceId` dạng UUID trong query và role `owner` hoặc `admin`. Key đã thu hồi hoặc bị tắt do workspace downgrade sẽ không xác thực được.
+
+Response `200`: `{ "apiKey": { "id": "<uuid>", "revokedAt": "<timestamp>" } }`.
+
+### 3.27. `POST /api/v1/client/chat`
+
+REST chat đồng bộ cho ứng dụng mobile hoặc backend tùy chỉnh; không nhận JWT. Key phải gắn với một chatbot đang được phép dùng API. Hạn mức request hiện tại là 15 lần/phút/IP.
+
+Gửi secret bằng `Authorization: Bearer bf_live_...` hoặc `x-api-key: bf_live_...`. Không nhúng secret trong mã frontend/browser.
+
+Request:
+
+```json
+{ "message": "Xin chào", "visitorId": "visitor-123" }
+```
+
+`message` bắt buộc, 1–8000 ký tự; `visitorId` tuỳ chọn, tối đa 255 ký tự. Response `200` gồm `answer`, `conversationId`, `messageId`, `responseTimeMs`, `tokensUsed` và `citations`. API này là REST chat tổng quát; webhook/tích hợp trực tiếp Zalo OA và Facebook Messenger chưa thuộc phạm vi.
+
+Lỗi: `400` (validate), `401` (API key không hợp lệ/đã thu hồi/plan không còn quyền), `429` (vượt rate limit).
 
 ---
 
@@ -701,7 +790,8 @@ data: {"conversationId":"a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d","messageId":"b2c3
 | `Chatbot not found` | `chatbotId` không tồn tại |
 | `Chatbot is not active` | `chatbots.status` khác `active` |
 | `Domain "<host>" is not allowed for this chatbot` | Origin/Referer không khớp allowlist |
-| `Missing Origin/Referer header for domain-restricted chatbot` | Chatbot có allowlist nhưng request không gửi header |
+| `A valid Origin or Referer header is required for this chatbot` | Request thiếu header hợp lệ trong production |
+| `Rate limit exceeded, retry in ...` | Đã gửi quá 15 request/phút/IP tới endpoint gửi tin widget; HTTP 429 |
 | `Hệ thống AI (<model>) đang quá tải tạm thời. Vui lòng thử lại sau vài giây.` | Gemini trả 503 sau 3 lần thử |
 | `Gemini (<model>) error (429): ...` | Hết quota/rate limit |
 | `Missing GEMINI_API_KEY in environment variables` | Thiếu biến môi trường |
@@ -794,6 +884,31 @@ curl -s "http://localhost:3001/api/v1/chatbots/$BOT/domains" \
 
 ```bash
 curl -s http://localhost:3001/health
+```
+
+### 5.8. Nạp website từ sitemap
+
+```bash
+curl -s -X POST http://localhost:3001/api/v1/knowledge/documents/url \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"workspaceId":"'"$WS"'","chatbotId":"'"$BOT"'","knowledgeBaseId":"'"$KB"'","url":"https://example.com/sitemap.xml"}'
+```
+
+### 5.9. Tạo key và gọi REST chat
+
+Chỉ owner/admin của workspace Edition/Premium có thể tạo key. Lưu secret từ response ngay lúc tạo:
+
+```bash
+API_KEY=$(curl -s -X POST "http://localhost:3001/api/v1/chatbots/$BOT/api-keys" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"workspaceId":"'"$WS"'","name":"Ứng dụng mobile"}' | jq -r .apiKey.secret)
+
+curl -s -X POST http://localhost:3001/api/v1/client/chat \
+  -H "Authorization: Bearer $API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"message":"Xin chào","visitorId":"mobile-visitor-123"}'
 ```
 
 ---

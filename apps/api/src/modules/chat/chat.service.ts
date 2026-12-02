@@ -12,6 +12,7 @@ import { estimateTokens } from '../knowledge/chunker.js';
 import { searchSimilarChunks } from '../knowledge/rag.service.js';
 import { normalizeModelId } from '../models/models.service.js';
 import { assertWorkspaceTokenQuota } from '../analytics/analytics.service.js';
+import { extractWidgetHostname, isWidgetDomainAllowed } from './widget-security.js';
 
 function getGeminiApiKey(): string {
   const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
@@ -21,51 +22,34 @@ function getGeminiApiKey(): string {
   return key;
 }
 
-function extractHostname(originOrReferer?: string): string | null {
-  if (!originOrReferer) return null;
-  try {
-    return new URL(originOrReferer).hostname.toLowerCase();
-  } catch {
-    return null;
-  }
-}
-
 async function verifyDomainAllowlist(chatbotId: string, originOrReferer?: string) {
   const allowedRows = await db
     .select({ domain: chatbotDomains.domain })
     .from(chatbotDomains)
     .where(eq(chatbotDomains.chatbotId, chatbotId));
 
-  if (allowedRows.length === 0) return;
+  const requestHost = extractWidgetHostname(originOrReferer);
+  const allowed = isWidgetDomainAllowed(
+    requestHost,
+    allowedRows.map((row) => row.domain),
+    process.env.NODE_ENV === 'production'
+  );
 
-  const requestHost = extractHostname(originOrReferer);
-  if (!requestHost) {
-    const err = new Error('Missing Origin/Referer header for domain-restricted chatbot') as Error & {
-      statusCode?: number;
-    };
+  if (!allowed) {
+    const message = requestHost
+      ? `Domain "${requestHost}" is not allowed for this chatbot`
+      : 'A valid Origin or Referer header is required for this chatbot';
+    const err = new Error(message) as Error & { statusCode?: number };
     err.statusCode = 403;
     throw err;
   }
+}
 
-  if (
-    process.env.NODE_ENV !== 'production' &&
-    (requestHost === 'localhost' || requestHost === '127.0.0.1')
-  ) {
-    return;
-  }
-
-  const isAllowed = allowedRows.some((row) => {
-    const allowed = row.domain.toLowerCase();
-    return requestHost === allowed || requestHost.endsWith(`.${allowed}`);
-  });
-
-  if (!isAllowed) {
-    const err = new Error(`Domain "${requestHost}" is not allowed for this chatbot`) as Error & {
-      statusCode?: number;
-    };
-    err.statusCode = 403;
-    throw err;
-  }
+export async function assertWidgetDomainAllowed(
+  chatbotId: string,
+  originOrReferer?: string
+) {
+  await verifyDomainAllowlist(chatbotId, originOrReferer);
 }
 
 export async function getOrCreateConversation(input: {
@@ -138,7 +122,6 @@ export async function streamRagReply(input: {
   chatbotId: string;
   sessionId: string;
   message: string;
-  originHeader?: string;
   onToken: (token: string) => void;
 }) {
   const startedAt = Date.now();
@@ -160,8 +143,6 @@ export async function streamRagReply(input: {
     err.statusCode = 403;
     throw err;
   }
-
-  await verifyDomainAllowlist(bot.id, input.originHeader);
 
   const conversation = await getOrCreateConversation({
     chatbotId: bot.id,

@@ -99,8 +99,8 @@ Ghi chú: hiện **chưa có** API mời/xoá thành viên hay đổi role. Role
 | FR-D2 | Domain không hợp lệ (rỗng hoặc không chứa dấu chấm) bị từ chối với lỗi 400. | [Đã có] |
 | FR-D3 | Cặp `(chatbotId, domain)` là duy nhất; thêm trùng trả lại bản ghi đã có thay vì báo lỗi. | [Đã có] |
 | FR-D4 | Xoá domain khỏi allowlist; xoá domain không tồn tại trả 404. | [Đã có] |
-| FR-D5 | Khi chatbot có ít nhất một domain trong allowlist, request chat/`widget-config` phải có `Origin` hoặc `Referer` khớp chính xác hostname hoặc là subdomain của domain được phép; nếu không trả 403. | [Đã có] |
-| FR-D6 | Nếu allowlist rỗng, mọi origin đều được phép. | [Đã có] |
+| FR-D5 | Trong production, mọi endpoint công khai của widget phải có `Origin` hoặc `Referer` khớp hostname/subdomain trong allowlist; thiếu domain hoặc header hợp lệ trả 403. | [Đã có] |
+| FR-D6 | Allowlist rỗng chỉ được phép ở môi trường phát triển; production từ chối request widget. | [Đã có] |
 | FR-D7 | Ở môi trường không phải `production`, hostname `localhost`/`127.0.0.1` được bỏ qua kiểm tra allowlist để tiện phát triển. | [Đã có] |
 | FR-D8 | Hỗ trợ wildcard kiểu `*.example.com`, nhiều domain mỗi dòng, giới hạn theo plan. Hiện chỉ hỗ trợ khớp chính xác + subdomain. | [Sau] |
 
@@ -117,9 +117,9 @@ Ghi chú: hiện **chưa có** API mời/xoá thành viên hay đổi role. Role
 | FR-K7 | Ghi lại token ước lượng của lần embedding vào `usage_logs`. | [Đã có] |
 | FR-K8 | Liệt kê tài liệu theo workspace hoặc theo knowledge base, kèm trạng thái để dashboard hiển thị tiến độ. | [Đã có] |
 | FR-K9 | Dashboard đọc file text phía client (`.txt`, `.md`, `.csv`, `.json`) rồi gửi nội dung lên API. | [Đã có] |
-| FR-K10 | Upload PDF/DOCX/XLSX, crawl URL, OCR. | [Sau] |
+| FR-K10 | Crawl URL/sitemap HTML công khai, cùng origin; giới hạn 50 trang/job và chặn địa chỉ IP không công khai. | [Đã có, giới hạn] |
 | FR-K11 | Xoá tài liệu, xoá knowledge base, retry tài liệu lỗi, thay thế nội dung tài liệu đã nạp. | [Sau] |
-| FR-K12 | Báo lỗi chi tiết cho người dùng khi tài liệu thất bại (hiện chỉ có trạng thái `error`, không có lý do). | [Sau] |
+| FR-K12 | Báo lý do xử lý thất bại đã chuẩn hoá cạnh trạng thái `error` để người dùng biết hướng xử lý. | [Đã có] |
 
 ### 3.6. Nhóm FR-R: Truy xuất và trả lời (RAG)
 
@@ -150,6 +150,7 @@ Ghi chú: hiện **chưa có** API mời/xoá thành viên hay đổi role. Role
 | FR-C10 | Suy luận của model (phần `thought`) bị loại khỏi nội dung trả về người dùng. | [Đã có] |
 | FR-C11 | Huỷ giữa stream khi client ngắt kết nối (hiện chỉ dừng khi Google đóng stream hoặc lỗi). | [Sau] |
 | FR-C12 | Rate limiting theo IP/chatbot và giới hạn độ dài hội thoại theo plan. | [Sau] |
+| FR-C13 | REST chat đồng bộ qua API key `bf_live_...` cho ứng dụng mobile/backend tùy chỉnh; chỉ Edition/Premium, không bao gồm connector Zalo/Facebook. | [Đã có] |
 
 ### 3.8. Nhóm FR-G: Widget nhúng
 
@@ -209,9 +210,9 @@ Ghi chú: hiện **chưa có** API mời/xoá thành viên hay đổi role. Role
 | NFR-S1 | Mật khẩu không bao giờ lưu dạng thô; dùng scrypt + salt riêng cho từng user. | [Đã có] |
 | NFR-S2 | JWT bắt buộc có hạn (`expiresIn`), ký bằng `JWT_SECRET` từ biến môi trường; API từ chối khởi động nếu thiếu secret. | [Đã có] |
 | NFR-S3 | Mọi truy vấn dữ liệu nghiệp vụ đều bị giới hạn theo workspace của user (kiểm tra qua `requireWorkspaceRole`), tránh truy cập chéo workspace. | [Đã có] |
-| NFR-S4 | CORS chỉ cho phép các origin trong `CORS_ORIGIN` khi `NODE_ENV=production`; ngoài production cho phép mọi origin. | [Đã có] |
-| NFR-S5 | Widget giới hạn theo domain allowlist của từng chatbot. | [Đã có] |
-| NFR-S6 | Rate limiting cho các endpoint công khai (`/chat/stream`, `/chat/widget-config`). | [Sau] |
+| NFR-S4 | CORS kiểm tra `CORS_ORIGIN` cho dashboard; endpoint công khai của widget cho phép preflight nhưng xác thực origin theo allowlist riêng của chatbot. | [Đã có] |
+| NFR-S5 | Mọi endpoint công khai của widget đều kiểm tra domain allowlist ở production. | [Đã có] |
+| NFR-S6 | Rate limit 15 request gửi tin/phút/IP trên `/chat/stream` và `/chat/visitor-message`, lưu trạng thái trong Redis. | [Đã có] |
 | NFR-S7 | API key của Gemini chỉ nằm ở server, không lộ xuống client. | [Đã có] |
 | NFR-S8 | Mã hoá API key theo workspace trong DB (hiện dùng biến môi trường toàn cục). | [Sau] |
 | NFR-S9 | Header bảo mật (HSTS, CSP, X-Frame-Options) và HTTPS bắt buộc ở production — phải cấu hình ở reverse proxy, repo chưa có. | [Sau] |

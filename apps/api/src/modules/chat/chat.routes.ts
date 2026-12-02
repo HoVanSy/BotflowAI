@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
+  assertWidgetDomainAllowed,
   claimConversation,
   getConversationMessages,
   getPublicConversationMessages,
@@ -12,6 +13,19 @@ import {
   getPublicWidgetConfig,
   streamRagReply,
 } from './chat.service.js';
+
+const widgetMessageRateLimitOptions = {
+  max: 15,
+  timeWindow: 60_000,
+};
+
+function getWidgetOriginHeader(request: FastifyRequest): string | undefined {
+  return (
+    (typeof request.headers.origin === 'string' && request.headers.origin) ||
+    (typeof request.headers.referer === 'string' && request.headers.referer) ||
+    undefined
+  );
+}
 
 const streamChatSchema = z.object({
   chatbotId: z.string().uuid(),
@@ -29,6 +43,8 @@ function writeSseEvent(
 }
 
 export default async function chatRoutes(fastify: FastifyInstance) {
+  const widgetMessageRateLimit = fastify.rateLimit(widgetMessageRateLimitOptions);
+
   // CORS for these public routes is handled globally by @fastify/cors in server.ts.
   // Only the hijacked SSE response below needs its own header, because reply.hijack()
   // bypasses the normal Fastify reply pipeline.
@@ -40,12 +56,10 @@ export default async function chatRoutes(fastify: FastifyInstance) {
       return reply.code(400).send({ error: 'ValidationError' });
     }
 
-    const originHeader =
-      (typeof request.headers.origin === 'string' && request.headers.origin) ||
-      (typeof request.headers.referer === 'string' && request.headers.referer) ||
-      undefined;
-
-    const config = await getPublicWidgetConfig(params.data.chatbotId, originHeader);
+    const config = await getPublicWidgetConfig(
+      params.data.chatbotId,
+      getWidgetOriginHeader(request)
+    );
     return reply.send(config);
   });
 
@@ -60,6 +74,10 @@ export default async function chatRoutes(fastify: FastifyInstance) {
     if (!parsed.success) {
       return reply.code(400).send({ error: 'ValidationError' });
     }
+    await assertWidgetDomainAllowed(
+      parsed.data.chatbotId,
+      getWidgetOriginHeader(request)
+    );
     const result = await requestHumanHandoff(
       parsed.data.chatbotId,
       parsed.data.sessionId
@@ -67,24 +85,32 @@ export default async function chatRoutes(fastify: FastifyInstance) {
     return reply.send(result);
   });
 
-  fastify.post('/visitor-message', async (request, reply) => {
-    const parsed = z
-      .object({
-        chatbotId: z.string().uuid(),
-        sessionId: z.string().min(1).max(255),
-        content: z.string().min(1).max(8000),
-      })
-      .safeParse(request.body);
-    if (!parsed.success) {
-      return reply.code(400).send({ error: 'ValidationError' });
+  fastify.post(
+    '/visitor-message',
+    { preHandler: widgetMessageRateLimit },
+    async (request, reply) => {
+      const parsed = z
+        .object({
+          chatbotId: z.string().uuid(),
+          sessionId: z.string().min(1).max(255),
+          content: z.string().min(1).max(8000),
+        })
+        .safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({ error: 'ValidationError' });
+      }
+      await assertWidgetDomainAllowed(
+        parsed.data.chatbotId,
+        getWidgetOriginHeader(request)
+      );
+      const message = await saveVisitorMessage(
+        parsed.data.chatbotId,
+        parsed.data.sessionId,
+        parsed.data.content
+      );
+      return reply.code(201).send({ message });
     }
-    const message = await saveVisitorMessage(
-      parsed.data.chatbotId,
-      parsed.data.sessionId,
-      parsed.data.content
-    );
-    return reply.code(201).send({ message });
-  });
+  );
 
   fastify.post('/back-to-ai', async (request, reply) => {
     const parsed = z
@@ -96,6 +122,10 @@ export default async function chatRoutes(fastify: FastifyInstance) {
     if (!parsed.success) {
       return reply.code(400).send({ error: 'ValidationError' });
     }
+    await assertWidgetDomainAllowed(
+      parsed.data.chatbotId,
+      getWidgetOriginHeader(request)
+    );
     const conversation = await returnConversationToAi(
       parsed.data.chatbotId,
       parsed.data.sessionId
@@ -114,6 +144,10 @@ export default async function chatRoutes(fastify: FastifyInstance) {
     if (!params.success || !query.success) {
       return reply.code(400).send({ error: 'ValidationError' });
     }
+    await assertWidgetDomainAllowed(
+      params.data.chatbotId,
+      getWidgetOriginHeader(request)
+    );
     const messages = await getPublicConversationMessages(
       params.data.chatbotId,
       query.data.sessionId
@@ -231,46 +265,48 @@ export default async function chatRoutes(fastify: FastifyInstance) {
   );
 
   // POST /api/v1/chat/stream
-  fastify.post('/stream', async (request, reply) => {
-    const parsed = streamChatSchema.safeParse(request.body);
-    if (!parsed.success) {
-      return reply.code(400).send({
-        error: 'ValidationError',
-        details: parsed.error.flatten(),
-      });
-    }
+  fastify.post(
+    '/stream',
+    { preHandler: widgetMessageRateLimit },
+    async (request, reply) => {
+      const parsed = streamChatSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          details: parsed.error.flatten(),
+        });
+      }
 
-    const originHeader =
-      (typeof request.headers.origin === 'string' && request.headers.origin) ||
-      (typeof request.headers.referer === 'string' && request.headers.referer) ||
-      undefined;
+      const originHeader = getWidgetOriginHeader(request);
+      await assertWidgetDomainAllowed(parsed.data.chatbotId, originHeader);
 
-    reply.hijack();
-    reply.raw.writeHead(200, {
-      'Content-Type': 'text/event-stream; charset=utf-8',
-      'Cache-Control': 'no-cache, no-transform',
-      Connection: 'keep-alive',
-      'X-Accel-Buffering': 'no',
-      'Access-Control-Allow-Origin': request.headers.origin || '*',
-    });
-
-    try {
-      const meta = await streamRagReply({
-        chatbotId: parsed.data.chatbotId,
-        sessionId: parsed.data.sessionId,
-        message: parsed.data.message,
-        originHeader,
-        onToken: (token: string) => {
-          writeSseEvent(reply, 'token', { text: token });
-        },
+      reply.hijack();
+      reply.raw.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no',
+        'Access-Control-Allow-Origin': request.headers.origin || '*',
+        Vary: 'Origin',
       });
 
-      writeSseEvent(reply, 'done', meta);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Streaming failed';
-      writeSseEvent(reply, 'error', { message });
-    } finally {
-      reply.raw.end();
+      try {
+        const meta = await streamRagReply({
+          chatbotId: parsed.data.chatbotId,
+          sessionId: parsed.data.sessionId,
+          message: parsed.data.message,
+          onToken: (token: string) => {
+            writeSseEvent(reply, 'token', { text: token });
+          },
+        });
+
+        writeSseEvent(reply, 'done', meta);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Streaming failed';
+        writeSseEvent(reply, 'error', { message });
+      } finally {
+        reply.raw.end();
+      }
     }
-  });
+  );
 }

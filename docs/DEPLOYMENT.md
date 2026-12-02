@@ -109,6 +109,7 @@ JWT_SECRET=<chuoi-ngau-nhien-64-ky-tu>
 JWT_EXPIRES_IN=7d
 
 CORS_ORIGIN=https://app.botflow.vn,https://botflow.vn
+TRUST_PROXY=10.0.0.10
 
 GEMINI_API_KEY=<gemini-api-key-production>
 GEMINI_EMBEDDING_MODEL=gemini-embedding-001
@@ -119,10 +120,11 @@ GEMINI_EMBEDDING_MODEL=gemini-embedding-001
 | `NODE_ENV` | Nên đặt | `production` bật allowlist CORS thật và tắt bypass domain `localhost` |
 | `PORT` / `HOST` | Không | Mặc định `3001` / `0.0.0.0` |
 | `DATABASE_URL` | Có | Trỏ hostname nội bộ (`postgres`), không dùng `localhost` trong container |
-| `REDIS_URL` | Có | BullMQ parse host/port/password từ URL; **không** hỗ trợ TLS qua `rediss://` trong code hiện tại (dùng `new URL()` và chỉ lấy host/port/password) |
+| `REDIS_URL` | Có | Dùng cho BullMQ và rate limit widget; rate limit lưu trong Redis để đồng bộ giữa nhiều API instance. Phần BullMQ hiện **không** hỗ trợ TLS qua `rediss://`. |
 | `JWT_SECRET` | **Bắt buộc** | Thiếu thì API ném lỗi ngay khi khởi động |
 | `JWT_EXPIRES_IN` | Không | Mặc định `7d` |
-| `CORS_ORIGIN` | Có | Danh sách phân tách dấu phẩy, so khớp tuyệt đối; thiếu domain dashboard sẽ bị CORS chặn |
+| `CORS_ORIGIN` | Có | Danh sách domain dashboard phân tách bằng dấu phẩy, so khớp tuyệt đối. Widget endpoint dùng allowlist theo từng chatbot; các request vẫn phải qua kiểm tra `Origin`/`Referer` ở API. |
+| `TRUST_PROXY` | Không | Danh sách IP/CIDR proxy đáng tin cậy, phân tách bằng dấu phẩy. Chỉ khai báo proxy do bạn quản lý; không đặt `*`/trust toàn bộ vì client có thể giả mạo IP. |
 | `GEMINI_API_KEY` | **Bắt buộc** | Chỉ đặt ở server; code cũng đọc alias `GOOGLE_API_KEY` |
 | `GEMINI_DEFAULT_MODEL` | Không | Hiện **không được code đọc**; model mặc định hardcode `gemini-4-hydrogen` |
 | `GEMINI_EMBEDDING_MODEL` | Không | Mặc định `gemini-embedding-001` |
@@ -157,6 +159,8 @@ pnpm --filter @botflow-ai/api db:push
 # Seed model mặc định
 pnpm --filter @botflow-ai/api db:setup:models
 ```
+
+Schema phiên bản mới bổ sung `documents.source_url` và bảng `chatbot_api_keys` cho crawler/API key. Trước khi phát hành phiên bản có hai tính năng này, backup database rồi áp schema mới bằng quy trình migration của môi trường hoặc `pnpm --filter @botflow-ai/api db:push` sau khi đã rà soát thay đổi; không áp dụng trực tiếp lên production khi chưa kiểm tra backup và kế hoạch rollback.
 
 Lần đầu chạy API, `startRagWorker()` sẽ thực thi:
 
@@ -226,7 +230,7 @@ Hoặc khởi tạo thủ công:
 </script>
 ```
 
-Yêu cầu: domain của website khách phải nằm trong allowlist của chatbot (nếu allowlist rỗng thì mọi domain đều dùng được), và `CORS_ORIGIN` của API phải bao gồm origin đó.
+Yêu cầu: trong production, website nhúng phải được khai báo trong allowlist của chatbot; chatbot chưa có domain sẽ bị từ chối. Ở môi trường phát triển, allowlist rỗng vẫn được phép. `Origin`/`Referer` là tín hiệu hạn chế trình duyệt, không phải xác thực: client như cURL/Postman có thể tự giả mạo header này.
 
 ---
 
@@ -475,8 +479,10 @@ BullMQ lưu job trong Redis. Image `redis:7-alpine` với volume `redisdata` **k
 - [ ] **Rotate `GEMINI_API_KEY`**: key đang dùng khi phát triển phải bị thu hồi và thay bằng key production riêng (không dùng chung với dev).
 - [ ] **Đổi `JWT_SECRET`** sang chuỗi ngẫu nhiên >= 64 ký tự; không dùng `botflow-dev-secret-change-in-prod` hay `change-me-in-production`. Đổi secret sẽ vô hiệu toàn bộ token cũ (mọi người phải đăng nhập lại).
 - [ ] Đặt `NODE_ENV=production` để bật allowlist CORS thật và tắt bypass domain `localhost`.
-- [ ] Đặt `CORS_ORIGIN` chính xác danh sách domain thật của dashboard và các site nhúng widget.
-- [ ] **Bật rate limiting** cho `/api/v1/chat/stream` và `/api/v1/chat/widget-config` — hiện **chưa có** trong code; tối thiểu chặn ở Nginx (`limit_req_zone`) cho tới khi bổ sung `@fastify/rate-limit`.
+- [ ] Đặt `CORS_ORIGIN` chính xác danh sách domain thật của dashboard.
+- [x] Rate limit gửi tin widget: tối đa 15 request/phút/IP, dùng Redis chung giữa các API instance.
+- [ ] Cấu hình `TRUST_PROXY` với đúng IP/CIDR reverse proxy để rate limit dùng IP client; không tin cậy proxy/header do người dùng kiểm soát.
+- [ ] Nếu cần chống bot không trình duyệt, bổ sung CAPTCHA hoặc cơ chế xác thực widget; `Origin`/`Referer` có thể bị giả mạo bằng cURL/Postman.
 - [ ] **Bật HTTPS** (TLS 1.2+) và redirect HTTP → HTTPS; API và widget đều phải chạy HTTPS để tránh mixed content.
 - [ ] Thêm header bảo mật: HSTS, `X-Content-Type-Options`, `Referrer-Policy`, CSP cho dashboard.
 - [ ] Không mở cổng 5432/6379 ra Internet; đặt mật khẩu mạnh cho PostgreSQL và Redis, giới hạn firewall.
@@ -512,7 +518,7 @@ BullMQ lưu job trong Redis. Image `redis:7-alpine` với volume `redisdata` **k
 | CI/CD (build, test, deploy) | Chưa có |
 | Test tự động | Chưa có (chỉ script thủ công `apps/api/test-e2e.ts`) |
 | Migration có version | Chưa có (`drizzle/meta/_journal.json` rỗng) |
-| Rate limiting | Chưa có |
+| Rate limiting | Đã có cho các endpoint gửi tin widget; cấu hình Redis và proxy ở mục 8.1 |
 | Enforce quota token (`monthly_token_limit`) | Chưa có |
 | Metric/tracing | Chưa có |
 | Cấu hình Nginx đúng path SSE + HTTPS | File mẫu hiện tại cần sửa (mục 5.2) |

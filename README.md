@@ -47,6 +47,7 @@ botflow-ai/
 │   ├── api/                          # @botflow-ai/api
 │   │   ├── drizzle/
 │   │   │   ├── 0002_sync-plan-enum.sql
+│   │   │   ├── 0003_add_website_sources_api_keys.sql
 │   │   │   └── meta/_journal.json    # lịch sử migration có version
 │   │   ├── drizzle.config.ts         # drizzle-kit push / studio
 │   │   ├── src/
@@ -63,11 +64,14 @@ botflow-ai/
 │   │   │       ├── workspaces/       # workspaces.routes.ts, workspaces.service.ts
 │   │   │       ├── models/           # models.routes.ts, models.service.ts
 │   │   │       ├── chatbots/         # chatbots.routes.ts, chatbots.service.ts
-│   │   │       ├── knowledge/        # knowledge.routes.ts, rag.service.ts, chunker.ts, embeddings.ts
+│   │   │       ├── knowledge/        # RAG, website-crawler.ts, ingestion worker
+│   │   │       ├── api-keys/         # quản lý API key theo chatbot/workspace
+│   │   │       ├── client-api/       # REST chat cho mobile/backend tùy chỉnh
 │   │   │       └── chat/             # chat.routes.ts, chat.service.ts
 │   │   ├── test/                     # unit test (node:test qua tsx)
 │   │   │   ├── chunker.test.ts       # chunkText + estimateTokens
-│   │   │   └── domain.test.ts        # normalizeDomain
+│   │   │   ├── domain.test.ts        # normalizeDomain
+│   │   │   └── website-crawler.test.ts
 │   │   ├── test-e2e.ts               # script gọi thử API bằng tay (không phải test suite)
 │   │   ├── tsconfig.json
 │   │   ├── tsconfig.test.json        # cấu hình typecheck riêng cho test
@@ -197,14 +201,15 @@ Biến của API (đặt trong `apps/api/.env`):
 | `PORT` | Không | `3001` | Cổng HTTP của API |
 | `HOST` | Không | `0.0.0.0` | Địa chỉ bind |
 | `DATABASE_URL` | Nên đặt | `postgresql://botflow:botflow_dev_password@localhost:5432/botflow_ai` | Chuỗi kết nối PostgreSQL (dùng chung cho `pg` và `drizzle-kit`) |
-| `REDIS_URL` | Không | `redis://localhost:6379` | Kết nối Redis cho BullMQ (host/port/password được parse từ URL) |
+| `REDIS_URL` | Không | `redis://localhost:6379` | Kết nối Redis dùng chung cho BullMQ và rate limit widget |
 | `JWT_SECRET` | **Có** | — | Thiếu biến này API ném lỗi ngay khi khởi động |
 | `JWT_EXPIRES_IN` | Không | `7d` | Hạn của access token, truyền vào `@fastify/jwt` |
-| `CORS_ORIGIN` | Không | `http://localhost:3000,http://localhost:5174` | Danh sách origin phân tách bằng dấu phẩy |
+| `CORS_ORIGIN` | Không | `http://localhost:3000,http://localhost:5174` | Danh sách origin dashboard phân tách bằng dấu phẩy; widget còn kiểm tra domain riêng của chatbot |
+| `TRUST_PROXY` | Không | — | Danh sách IP/CIDR của reverse proxy đáng tin cậy, phân tách bằng dấu phẩy; chỉ cấu hình nếu cần lấy IP client từ proxy |
 | `GEMINI_API_KEY` | **Có** | — | Thiếu sẽ lỗi khi gọi chat/embedding; code cũng chấp nhận alias `GOOGLE_API_KEY` |
 | `GEMINI_DEFAULT_MODEL` | Không | — | Có trong `.env` nhưng **hiện không được code đọc**; model mặc định đang hardcode là `gemini-4-hydrogen` |
 | `GEMINI_EMBEDDING_MODEL` | Không | `gemini-embedding-001` | Model embedding |
-| `NODE_ENV` | Không | — | `production` bật allowlist CORS chặt và tắt bypass domain `localhost` |
+| `NODE_ENV` | Không | — | `production` yêu cầu domain allowlist cho mọi endpoint widget và tắt bypass `localhost` |
 
 Biến của web (đặt trong `apps/web/.env`):
 
@@ -240,23 +245,23 @@ GEMINI_EMBEDDING_MODEL=gemini-embedding-001
 | Xác thực | Đăng ký (tự tạo workspace + role `owner`), đăng nhập, JWT Bearer, `GET /auth/me` |
 | Workspace | Tạo workspace, liệt kê workspace kèm role của user |
 | Chatbot | CRUD, chọn model, cấu hình system prompt / temperature / max tokens (lưu DB và được dùng khi gọi Gemini) |
-| Domain allowlist | Thêm/xoá domain được phép nhúng widget; kiểm tra theo `Origin`/`Referer` khi chat |
-| Knowledge | Tạo knowledge base, nạp tài liệu **dạng text** (dán trực tiếp hoặc đọc file text ở client), chunk + embed bất đồng bộ qua BullMQ, tìm kiếm cosine |
-| Chat | Streaming SSE có citations, lưu hội thoại và tin nhắn, ghi `usage_logs` |
+| Domain allowlist | Thêm/xoá domain được phép nhúng widget; kiểm tra `Origin`/`Referer` trên mọi endpoint widget công khai ở production |
+| Knowledge | Tạo knowledge base, nạp text hoặc crawl HTML/sitemap cùng domain (giới hạn và chặn địa chỉ IP nội bộ), chunk + embed bất đồng bộ qua BullMQ, tìm kiếm cosine |
+| Chat | Streaming SSE có citations; REST chat qua API key cho Edition/Premium; lưu hội thoại và tin nhắn, ghi `usage_logs` |
 | Widget | Tự khởi tạo từ thẻ script, Shadow DOM, hiển thị citations, visitor id lưu localStorage |
-| Dashboard | Danh sách/tạo chatbot, tab dữ liệu RAG, tab cấu hình AI, tab domain allowlist, khung test chat trực tiếp |
+| Dashboard | Danh sách/tạo chatbot, tab dữ liệu RAG (text và URL/Sitemap), cấu hình AI, domain allowlist, quản lý API key theo gói, khung test chat trực tiếp |
 
 ### Chưa có
 
 | Nhóm | Chức năng còn thiếu |
 |---|---|
 | Flow | Flow editor, bảng `flows`/`nodes`/`edges`, engine thực thi luồng |
-| Kênh | Telegram, Zalo OA, webhook inbound |
+| Kênh | Tích hợp webhook Zalo OA/Facebook Messenger và Telegram (đã có REST chat API chung, chưa có connector theo kênh) |
 | Thành viên | Mời/xoá thành viên, đổi role, chuyển quyền owner |
 | Tài khoản | OAuth, quên mật khẩu, xác thực email |
 | Hội thoại | API đọc lại lịch sử hội thoại, đóng hội thoại |
 | Analytics | Dashboard thống kê, export CSV |
-| Tài liệu | Upload PDF/DOCX, crawl URL, xoá tài liệu/KB, retry tài liệu lỗi, xoá vector mồ côi |
+| Tài liệu | Upload PDF/DOCX, xử lý trang động cần JavaScript, xoá tài liệu/KB, retry tài liệu lỗi, xoá vector mồ côi |
 | Widget | UI cấu hình giao diện widget (API đã nhận `widgetConfig` nhưng dashboard chưa có form) |
 | Vận hành | Rate limiting, enforce quota token theo `monthly_token_limit`, phân trang, test tự động, CI, Dockerfile cho api/web/worker, migration có version |
 

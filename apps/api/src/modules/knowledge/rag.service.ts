@@ -12,6 +12,8 @@ import { assertWorkspaceTokenQuota } from '../analytics/analytics.service.js';
 import { getChatbotInWorkspace, listChatbotsByWorkspace } from '../chatbots/chatbots.service.js';
 import { chunkText, estimateTokens } from './chunker.js';
 import { EMBEDDING_MODEL, embedSingleText, embedTextsBatch } from './embeddings.js';
+import { crawlWebsite, validateWebsiteUrl } from './website-crawler.js';
+import { formatDocumentProcessingError } from './document-errors.js';
 
 export const RAG_QUEUE_NAME = 'rag-document-processing';
 
@@ -19,7 +21,8 @@ export interface ProcessDocumentJobData {
   documentId: string;
   workspaceId: string;
   chatbotId: string;
-  rawContent: string;
+  rawContent?: string;
+  sourceUrl?: string;
 }
 
 function getRedisConnectionOptions() {
@@ -52,18 +55,37 @@ export function getRagQueue(): Queue<ProcessDocumentJobData> {
 }
 
 async function runDocumentIngestion(job: Job<ProcessDocumentJobData>) {
-  const { documentId, workspaceId, chatbotId, rawContent } = job.data;
+  const { documentId, workspaceId, chatbotId, sourceUrl } = job.data;
 
   await db
     .update(documents)
-    .set({ status: 'processing', updatedAt: new Date() })
+    .set({ status: 'processing', errorMessage: null, updatedAt: new Date() })
     .where(eq(documents.id, documentId));
 
   try {
+    const rawContent = sourceUrl
+      ? (await crawlWebsite(sourceUrl)).text
+      : job.data.rawContent;
+    if (!rawContent) {
+      throw new Error('Document job has no text or website source');
+    }
+
     const chunks = chunkText(rawContent);
     if (chunks.length === 0) {
       throw new Error('Document content is empty after text normalization');
     }
+
+    const totalTokens = chunks.reduce((total, chunk) => total + chunk.tokenCount, 0);
+    await assertWorkspaceTokenQuota(workspaceId, totalTokens);
+
+    await db
+      .update(documents)
+      .set({
+        rawText: rawContent,
+        sizeBytes: Buffer.byteLength(rawContent, 'utf8'),
+        updatedAt: new Date(),
+      })
+      .where(eq(documents.id, documentId));
 
     const vectors = await embedTextsBatch(
       chunks.map((c) => c.content),
@@ -87,6 +109,7 @@ async function runDocumentIngestion(job: Job<ProcessDocumentJobData>) {
         .update(documents)
         .set({
           status: 'ready',
+          errorMessage: null,
           updatedAt: new Date(),
         })
         .where(eq(documents.id, documentId));
@@ -96,6 +119,7 @@ async function runDocumentIngestion(job: Job<ProcessDocumentJobData>) {
       .update(documents)
       .set({
         status: 'error',
+        errorMessage: formatDocumentProcessingError(error),
         updatedAt: new Date(),
       })
       .where(eq(documents.id, documentId));
@@ -225,6 +249,57 @@ export async function ingestRawTextDocument(input: {
     workspaceId: input.workspaceId,
     chatbotId: input.chatbotId,
     rawContent: input.content,
+  });
+
+  return doc;
+}
+
+export async function ingestWebsiteDocument(input: {
+  workspaceId: string;
+  chatbotId: string;
+  knowledgeBaseId: string;
+  url: string;
+}) {
+  await getChatbotInWorkspace(input.chatbotId, input.workspaceId);
+  const sourceUrl = await validateWebsiteUrl(input.url);
+  await assertWorkspaceTokenQuota(input.workspaceId, 1);
+
+  const [kb] = await db
+    .select()
+    .from(knowledgeBases)
+    .where(
+      and(
+        eq(knowledgeBases.id, input.knowledgeBaseId),
+        eq(knowledgeBases.chatbotId, input.chatbotId)
+      )
+    )
+    .limit(1);
+
+  if (!kb) {
+    const err = new Error('Knowledge base not found for this chatbot/workspace') as Error & {
+      statusCode?: number;
+    };
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const sourceName = `${sourceUrl.hostname}${sourceUrl.pathname === '/' ? '' : sourceUrl.pathname}`;
+  const [doc] = await db
+    .insert(documents)
+    .values({
+      knowledgeBaseId: input.knowledgeBaseId,
+      name: sourceName.slice(0, 255),
+      sourceUrl: sourceUrl.href,
+      status: 'pending',
+    })
+    .returning();
+
+  const queue = getRagQueue();
+  await queue.add('crawl-website', {
+    documentId: doc.id,
+    workspaceId: input.workspaceId,
+    chatbotId: input.chatbotId,
+    sourceUrl: sourceUrl.href,
   });
 
   return doc;

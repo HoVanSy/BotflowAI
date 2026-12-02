@@ -4,6 +4,7 @@ import { listUserWorkspaces } from '../workspaces/workspaces.service.js';
 import {
   createKnowledgeBase,
   ingestRawTextDocument,
+  ingestWebsiteDocument,
   listDocumentsInWorkspace,
   listKnowledgeBases,
   searchSimilarChunks,
@@ -24,6 +25,13 @@ const ingestTextSchema = z.object({
   knowledgeBaseId: uuidSchema,
   filename: z.string().min(1).max(255),
   content: z.string().min(1).max(200_000),
+});
+
+const ingestWebsiteSchema = z.object({
+  workspaceId: uuidSchema,
+  chatbotId: uuidSchema,
+  knowledgeBaseId: uuidSchema,
+  url: z.string().url().max(2048),
 });
 
 const searchSchema = z.object({
@@ -109,6 +117,21 @@ export default async function knowledgeRoutes(fastify: FastifyInstance) {
       'editor',
     ]);
     const doc = await ingestRawTextDocument(parsed.data);
+    return reply.code(202).send({ document: doc, queued: true });
+  });
+
+  fastify.post('/documents/url', async (request, reply) => {
+    const parsed = ingestWebsiteSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'ValidationError', details: parsed.error.flatten() });
+    }
+
+    await fastify.requireWorkspaceRole(parsed.data.workspaceId, request.user.sub, [
+      'owner',
+      'admin',
+      'editor',
+    ]);
+    const doc = await ingestWebsiteDocument(parsed.data);
     return reply.code(202).send({ document: doc, queued: true });
   });
 

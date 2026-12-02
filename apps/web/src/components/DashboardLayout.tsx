@@ -3,7 +3,7 @@ import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../lib/api';
 import { Bot, LogOut, Layers, Menu, X, Settings, BarChart3, MessageCircle } from 'lucide-react';
-import {CreditCard, Check, Sparkles} from 'lucide-react';
+import {CreditCard} from 'lucide-react';
 export function DashboardLayout() {
   const { user, workspaces, currentWorkspace, selectWorkspace, logout } = useAuth();
   const location = useLocation();

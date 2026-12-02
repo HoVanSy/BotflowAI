@@ -21,6 +21,7 @@ import {
   Headphones,
   Sparkles,
   X,
+  KeyRound,
 } from 'lucide-react';
 import { apiFetch, API_URL } from '../lib/api';
 import { fetchAiModels, type AiModelOption } from '../lib/models';
@@ -65,8 +66,19 @@ interface KnowledgeDoc {
   name?: string;
   filename?: string;
   title?: string;
+  sourceUrl?: string | null;
+  errorMessage?: string | null;
   status?: 'pending' | 'processing' | 'ready' | 'error' | string;
   createdAt?: string;
+}
+
+interface ChatbotApiKey {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
 }
 
 interface DomainItem {
@@ -86,9 +98,9 @@ export function ChatbotDetailPage() {
   const navigate = useNavigate();
   const { currentWorkspace } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<'general' | 'knowledge' | 'domains' | 'widget'>(
-    'knowledge'
-  );
+  const [activeTab, setActiveTab] = useState<
+    'general' | 'knowledge' | 'domains' | 'widget' | 'api'
+  >('knowledge');
   const [bot, setBot] = useState<ChatbotDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -122,6 +134,16 @@ export function ChatbotDetailPage() {
   const [docTitle, setDocTitle] = useState('');
   const [docContent, setDocContent] = useState('');
   const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [websiteUrl, setWebsiteUrl] = useState('');
+  const [crawlingWebsite, setCrawlingWebsite] = useState(false);
+  const [websiteStatus, setWebsiteStatus] = useState('');
+
+  // API key management
+  const [apiKeys, setApiKeys] = useState<ChatbotApiKey[]>([]);
+  const [apiKeyName, setApiKeyName] = useState('');
+  const [creatingApiKey, setCreatingApiKey] = useState(false);
+  const [newApiKeySecret, setNewApiKeySecret] = useState('');
+  const [copiedApiKey, setCopiedApiKey] = useState(false);
 
   // Domain Allowlist state
   const [domains, setDomains] = useState<DomainItem[]>([]);
@@ -146,6 +168,10 @@ export function ChatbotDetailPage() {
     bot?.workspaceId ||
     localStorage.getItem('botflow_workspace_id') ||
     '';
+  const canManageApiKeys = ['owner', 'admin'].includes(currentWorkspace?.role ?? '');
+  const apiAccessEnabled = ['edition', 'premium'].includes(
+    currentWorkspace?.plan?.toLowerCase() ?? ''
+  );
 
   const loadModels = async (): Promise<AiModelOption[]> => {
     try {
@@ -237,6 +263,23 @@ export function ChatbotDetailPage() {
     }
   };
 
+  const loadApiKeys = async () => {
+    if (!id || !getWorkspaceId() || !['owner', 'admin'].includes(currentWorkspace?.role ?? '')) {
+      setApiKeys([]);
+      return;
+    }
+
+    try {
+      const wsId = getWorkspaceId();
+      const res = await apiFetch<{ apiKeys: ChatbotApiKey[] }>(
+        `/api/v1/chatbots/${id}/api-keys?workspaceId=${wsId}`
+      );
+      setApiKeys(res.apiKeys || []);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   useEffect(() => {
     setLoading(true);
     const loadPage = async () => {
@@ -245,6 +288,7 @@ export function ChatbotDetailPage() {
         loadChatbot(availableModels),
         loadKnowledge(),
         loadDomains(),
+        loadApiKeys(),
       ]);
     };
     loadPage().finally(() => setLoading(false));
@@ -320,6 +364,28 @@ export function ChatbotDetailPage() {
     }
   };
 
+  const ensureKnowledgeBase = async (workspaceId: string): Promise<string> => {
+    if (kbId) return kbId;
+    if (!id) throw new Error('Không tìm thấy chatbot');
+
+    const response = await apiFetch<{ knowledgeBase?: { id: string }; id?: string }>(
+      '/api/v1/knowledge/bases',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          workspaceId,
+          chatbotId: id,
+          name: `Knowledge Base - ${name || 'Default'}`,
+        }),
+      }
+    );
+    const activeKbId = response.knowledgeBase?.id || response.id;
+    if (!activeKbId) throw new Error('Không tạo được Knowledge Base');
+
+    setKbId(activeKbId);
+    return activeKbId;
+  };
+
   const handleIngestDocument = async (e: React.FormEvent) => {
     e.preventDefault();
     const wsId = getWorkspaceId();
@@ -327,22 +393,7 @@ export function ChatbotDetailPage() {
 
     setUploadingDoc(true);
     try {
-      let activeKbId = kbId;
-      if (!activeKbId) {
-        const kbRes = await apiFetch<any>('/api/v1/knowledge/bases', {
-          method: 'POST',
-          body: JSON.stringify({
-            workspaceId: wsId,
-            chatbotId: id,
-            name: `Knowledge Base - ${name || 'Default'}`,
-          }),
-        });
-        activeKbId = kbRes?.knowledgeBase?.id || kbRes?.id || null;
-        if (!activeKbId) {
-          throw new Error('Không tạo được Knowledge Base');
-        }
-        setKbId(activeKbId);
-      }
+      const activeKbId = await ensureKnowledgeBase(wsId);
 
       await apiFetch('/api/v1/knowledge/documents/text', {
         method: 'POST',
@@ -362,6 +413,34 @@ export function ChatbotDetailPage() {
       alert(err.message || 'Lỗi khi nạp tài liệu huấn luyện');
     } finally {
       setUploadingDoc(false);
+    }
+  };
+
+  const handleIngestWebsite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const wsId = getWorkspaceId();
+    if (!id || !wsId || !websiteUrl.trim()) return;
+
+    setCrawlingWebsite(true);
+    setWebsiteStatus('');
+    try {
+      const activeKbId = await ensureKnowledgeBase(wsId);
+      await apiFetch('/api/v1/knowledge/documents/url', {
+        method: 'POST',
+        body: JSON.stringify({
+          workspaceId: wsId,
+          chatbotId: id,
+          knowledgeBaseId: activeKbId,
+          url: websiteUrl.trim(),
+        }),
+      });
+      setWebsiteUrl('');
+      setWebsiteStatus('Đã thêm nguồn. Tối đa 50 trang cùng domain đang được xử lý.');
+      await loadKnowledge();
+    } catch (err: any) {
+      alert(err.message || 'Không thể nạp dữ liệu từ website');
+    } finally {
+      setCrawlingWebsite(false);
     }
   };
 
@@ -401,6 +480,59 @@ export function ChatbotDetailPage() {
       await loadDomains();
     } catch (err: any) {
       alert(err.message || 'Không thể xóa domain');
+    }
+  };
+
+  const handleCreateApiKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const wsId = getWorkspaceId();
+    if (!id || !wsId || !apiKeyName.trim()) return;
+
+    setCreatingApiKey(true);
+    setNewApiKeySecret('');
+    setCopiedApiKey(false);
+    try {
+      const response = await apiFetch<{ apiKey: { secret: string } }>(
+        `/api/v1/chatbots/${id}/api-keys`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ workspaceId: wsId, name: apiKeyName.trim() }),
+        }
+      );
+      setNewApiKeySecret(response.apiKey.secret);
+      setApiKeyName('');
+      await loadApiKeys();
+    } catch (err: any) {
+      alert(err.message || 'Không thể tạo API key');
+    } finally {
+      setCreatingApiKey(false);
+    }
+  };
+
+  const handleCopyApiKey = async () => {
+    try {
+      await navigator.clipboard.writeText(newApiKeySecret);
+      setCopiedApiKey(true);
+    } catch {
+      alert('Không thể tự động sao chép. Hãy chọn và sao chép API key thủ công.');
+    }
+  };
+
+  const handleRevokeApiKey = async (apiKeyId: string) => {
+    if (!id || !confirm('Thu hồi API key này? Các ứng dụng đang dùng key sẽ mất quyền truy cập.')) {
+      return;
+    }
+    const wsId = getWorkspaceId();
+    if (!wsId) return;
+
+    try {
+      await apiFetch(
+        `/api/v1/chatbots/${id}/api-keys/${apiKeyId}?workspaceId=${wsId}`,
+        { method: 'DELETE' }
+      );
+      await loadApiKeys();
+    } catch (err: any) {
+      alert(err.message || 'Không thể thu hồi API key');
     }
   };
 
@@ -737,6 +869,28 @@ export function ChatbotDetailPage() {
                 />
                 <span>Domain Allowlist ({domains.length})</span>
               </button>
+
+              {canManageApiKeys && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'api'}
+                  onClick={() => setActiveTab('api')}
+                  className={`botflow-settings-tab ${
+                    activeTab === 'api'
+                      ? 'bg-white text-blue-700 shadow-xs font-semibold'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <KeyRound
+                    className={`w-3.5 h-3.5 ${
+                      activeTab === 'api' ? 'text-blue-600' : 'text-slate-400'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span>API Keys</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -822,6 +976,61 @@ export function ChatbotDetailPage() {
               </section>
 
               <section className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs">
+                <div className="flex items-start gap-2 pb-3 border-b border-slate-100">
+                  <div className="w-7 h-7 rounded-lg bg-violet-50 text-violet-600 flex items-center justify-center shrink-0">
+                    <Globe className="w-3.5 h-3.5" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900">
+                      Nạp từ URL hoặc Sitemap
+                    </h2>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Crawler chỉ đọc HTML công khai cùng domain, tối đa 50 trang.
+                    </p>
+                  </div>
+                </div>
+
+                <form onSubmit={handleIngestWebsite} className="mt-3 space-y-2.5">
+                  <div>
+                    <label
+                      htmlFor="rag-website-url"
+                      className="block text-xs font-semibold text-slate-700 mb-1"
+                    >
+                      URL trang web hoặc sitemap
+                    </label>
+                    <input
+                      id="rag-website-url"
+                      type="url"
+                      required
+                      maxLength={2048}
+                      value={websiteUrl}
+                      onChange={(e) => setWebsiteUrl(e.target.value)}
+                      placeholder="https://example.com/sitemap.xml"
+                      className="w-full text-xs sm:text-sm rounded-lg border border-slate-200 focus:border-blue-600 focus:outline-none placeholder:text-slate-400 py-2 px-3 transition bg-white"
+                    />
+                  </div>
+                  {websiteStatus && (
+                    <p role="status" aria-live="polite" className="text-xs text-emerald-700">
+                      {websiteStatus}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] text-slate-400">
+                      Không tải file, script hoặc trang thuộc domain khác.
+                    </span>
+                    <button
+                      type="submit"
+                      disabled={crawlingWebsite}
+                      className="inline-flex items-center gap-1.5 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold px-4 py-2 rounded-lg shadow-xs transition cursor-pointer"
+                    >
+                      <Globe className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{crawlingWebsite ? 'Đang gửi...' : 'Nạp website'}</span>
+                    </button>
+                  </div>
+                </form>
+              </section>
+
+              <section className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs">
                 <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
                   <div className="flex items-center gap-2">
                     <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
@@ -869,9 +1078,25 @@ export function ChatbotDetailPage() {
                             >
                               <FileText className="w-4 h-4" aria-hidden="true" />
                             </div>
-                            <p className="text-xs sm:text-sm font-medium text-slate-900 truncate">
-                              {doc.name || doc.filename || doc.title || 'Tài liệu'}
-                            </p>
+                            <div className="min-w-0">
+                              <p className="text-xs sm:text-sm font-medium text-slate-900 truncate">
+                                {doc.name || doc.filename || doc.title || 'Tài liệu'}
+                              </p>
+                              {doc.sourceUrl && (
+                                <p className="text-[10px] text-slate-500 truncate" title={doc.sourceUrl}>
+                                  {doc.sourceUrl}
+                                </p>
+                              )}
+                              {isError && doc.errorMessage && (
+                                <p
+                                  role="status"
+                                  className="text-[10px] text-red-600 mt-0.5 line-clamp-2 break-words"
+                                  title={doc.errorMessage}
+                                >
+                                  {doc.errorMessage}
+                                </p>
+                              )}
+                            </div>
                           </div>
 
                           <div className="shrink-0">
@@ -1375,7 +1600,7 @@ export function ChatbotDetailPage() {
             </div>
           )}
 
-          {/* TAB 4: DOMAIN ALLOWLIST */}
+          {/* TAB: DOMAIN ALLOWLIST */}
           {activeTab === 'domains' && (
             <div role="tabpanel" className="space-y-4">
               <section className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs space-y-3.5">
@@ -1389,7 +1614,7 @@ export function ChatbotDetailPage() {
                         Tên miền được phép nhúng Widget
                       </h2>
                       <p className="text-[11px] text-slate-500">
-                        Để trống nếu cho phép mọi website nhúng widget
+                        Production yêu cầu khai báo domain được phép nhúng widget
                       </p>
                     </div>
                   </div>
@@ -1420,7 +1645,7 @@ export function ChatbotDetailPage() {
 
                 {domains.length === 0 ? (
                   <p className="text-xs text-slate-500 py-4 text-center bg-slate-50/70 rounded-lg border border-dashed border-slate-200">
-                    Chưa giới hạn tên miền nào.
+                    Chưa khai báo domain nào. Widget sẽ bị chặn trong production cho đến khi thêm domain.
                   </p>
                 ) : (
                   <div className="divide-y divide-slate-100">
@@ -1445,6 +1670,151 @@ export function ChatbotDetailPage() {
                     ))}
                   </div>
                 )}
+              </section>
+            </div>
+          )}
+
+          {activeTab === 'api' && canManageApiKeys && (
+            <div role="tabpanel" className="space-y-4">
+              <section className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs space-y-3">
+                <div className="flex items-start gap-2 pb-3 border-b border-slate-100">
+                  <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                    <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900">API cho ứng dụng của bạn</h2>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Dùng REST API chung để kết nối ứng dụng mobile hoặc backend riêng. Chưa bao gồm
+                      webhook Zalo OA/Facebook Messenger.
+                    </p>
+                  </div>
+                </div>
+
+                {apiAccessEnabled ? (
+                  <form onSubmit={handleCreateApiKey} className="flex flex-col sm:flex-row gap-2">
+                    <div className="flex-1">
+                      <label
+                        htmlFor="api-key-name"
+                        className="block text-xs font-semibold text-slate-700 mb-1"
+                      >
+                        Tên API key
+                      </label>
+                      <input
+                        id="api-key-name"
+                        type="text"
+                        required
+                        maxLength={100}
+                        value={apiKeyName}
+                        onChange={(e) => setApiKeyName(e.target.value)}
+                        placeholder="Ví dụ: Ứng dụng iOS"
+                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs sm:text-sm text-slate-900 focus:border-blue-600 focus:outline-none transition bg-white"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={creatingApiKey || !apiKeyName.trim()}
+                      className="inline-flex items-center justify-center gap-1.5 self-end min-h-9 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{creatingApiKey ? 'Đang tạo...' : 'Tạo API key'}</span>
+                    </button>
+                  </form>
+                ) : (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                    Tạo API key cần gói Edition hoặc Premium. Gói hiện tại:{' '}
+                    <strong>{currentWorkspace?.plan || 'chưa xác định'}</strong>.
+                  </div>
+                )}
+
+                {newApiKeySecret && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 space-y-2"
+                  >
+                    <p className="text-xs font-semibold text-emerald-900">
+                      API key đã tạo. Sao chép ngay — secret sẽ không được hiển thị lại.
+                    </p>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <label htmlFor="new-api-key-secret" className="sr-only">
+                        API key mới
+                      </label>
+                      <input
+                        id="new-api-key-secret"
+                        type="text"
+                        readOnly
+                        value={newApiKeySecret}
+                        className="min-w-0 flex-1 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-mono text-slate-800"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleCopyApiKey}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800 transition cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                        {copiedApiKey ? 'Đã sao chép' : 'Sao chép'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              <section className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-xs">
+                <h2 className="text-sm font-bold text-slate-900 mb-2">API keys đã cấp</h2>
+                {apiKeys.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-4 text-center bg-slate-50/70 rounded-lg border border-dashed border-slate-200">
+                    Chưa có API key.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {apiKeys.map((apiKey) => (
+                      <div
+                        key={apiKey.id}
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 py-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-slate-900 truncate">
+                            {apiKey.name}
+                          </p>
+                          <p className="text-[11px] font-mono text-slate-500 mt-0.5">
+                            {apiKey.keyPrefix}••••••••
+                          </p>
+                          <p className="text-[10px] text-slate-400 mt-0.5">
+                            Tạo {new Date(apiKey.createdAt).toLocaleDateString()}
+                            {apiKey.lastUsedAt
+                              ? ` · Dùng lần cuối ${new Date(apiKey.lastUsedAt).toLocaleDateString()}`
+                              : ' · Chưa sử dụng'}
+                          </p>
+                        </div>
+                        {apiKey.revokedAt ? (
+                          <span className="text-[11px] font-semibold text-slate-500">Đã thu hồi</span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleRevokeApiKey(apiKey.id)}
+                            className="inline-flex min-h-9 items-center justify-center gap-1.5 self-start sm:self-center rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 transition cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            Thu hồi
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <section className="bg-slate-900 rounded-xl p-4 text-slate-100">
+                <h2 className="text-sm font-bold">Gọi REST chat</h2>
+                <p className="text-[11px] text-slate-300 mt-1">
+                  Giữ secret ở backend của bạn; không nhúng API key vào ứng dụng trình duyệt.
+                </p>
+                <pre className="mt-3 overflow-x-auto rounded-lg bg-slate-950 p-3 text-[11px] leading-relaxed text-emerald-200">
+{`curl -X POST https://YOUR_API_HOST/api/v1/client/chat \\
+  -H "Authorization: Bearer bf_live_YOUR_SECRET" \\
+  -H "Content-Type: application/json" \\
+  -d '{"message":"Xin chào","visitorId":"visitor-123"}'`}
+                </pre>
               </section>
             </div>
           )}
