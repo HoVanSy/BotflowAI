@@ -1,8 +1,9 @@
 import { db } from '../../db/index.js';
 import { usageLogs } from '../../db/schema.js';
+import { assertWorkspaceTokenQuota } from '../analytics/analytics.service.js';
 import { estimateTokens } from './chunker.js';
 
-const EMBEDDING_MODEL = process.env.GEMINI_EMBEDDING_MODEL ?? 'gemini-embedding-001';
+export const EMBEDDING_MODEL = process.env.GEMINI_EMBEDDING_MODEL ?? 'gemini-embedding-001';
 const EMBEDDING_DIMENSIONS = 768;
 
 function getGeminiApiKey(): string {
@@ -55,10 +56,13 @@ export async function embedTextsBatch(
   context: { workspaceId: string; chatbotId: string; documentId?: string }
 ): Promise<number[][]> {
   const vectors: number[][] = [];
-  let totalEstimatedTokens = 0;
+  const totalEstimatedTokens = texts.reduce(
+    (total, text) => total + estimateTokens(text),
+    0
+  );
+  await assertWorkspaceTokenQuota(context.workspaceId, totalEstimatedTokens);
 
   for (const text of texts) {
-    totalEstimatedTokens += estimateTokens(text);
     const vec = await embedSingleText(text, 'RETRIEVAL_DOCUMENT');
     vectors.push(vec);
   }

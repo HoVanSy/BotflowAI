@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import { listUserWorkspaces } from '../workspaces/workspaces.service.js';
+import { assertChatbotCreationQuota } from '../billing/billing.service.js';
 import {
   addChatbotDomain,
   createChatbot,
@@ -104,6 +105,7 @@ export default async function chatbotsRoutes(fastify: FastifyInstance) {
       'admin',
       'editor',
     ]);
+    await assertChatbotCreationQuota(parsed.data.workspaceId);
     const bot = await createChatbot({ ...parsed.data, createdBy: request.user.sub });
     return reply.code(201).send({ chatbot: bot });
   });

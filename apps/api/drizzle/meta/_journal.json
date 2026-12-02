@@ -15,6 +15,13 @@
       "when": 1796035319713,
       "tag": "0001_parallel_molly_hayes",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796178329258,
+      "tag": "0002_sync-plan-enum",
+      "breakpoints": true
     }
   ]
 }

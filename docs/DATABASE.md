@@ -6,7 +6,7 @@
 | Hệ quản trị | PostgreSQL 16 + extension `pgvector` (image `pgvector/pgvector:pg16`) |
 | ORM | Drizzle ORM 0.38 (`drizzle-orm/node-postgres`) |
 | Nguồn sự thật | `apps/api/src/db/schema.ts` |
-| Migration | **Chưa có file migration nào**; schema áp bằng `drizzle-kit push` |
+| Migration | Có migration có version trong `apps/api/drizzle`; schema dev vẫn hỗ trợ `drizzle-kit push` |
 | Số bảng | 12 (gồm bảng danh mục `ai_models`) |
 | Số enum | 6 |
 
@@ -110,7 +110,7 @@ Xoá một chatbot sẽ cascade tới domain, knowledge base, document, chunk, c
 
 | Enum | Giá trị | Dùng ở |
 |---|---|---|
-| `plan` | `free`, `pro`, `enterprise` | `workspaces.plan` (mặc định `free`) |
+| `plan` | `free`, `basic`, `standard`, `edition`, `premium` (giữ các giá trị cũ `pro`, `enterprise`) | `workspaces.plan` (mặc định `free`) |
 | `workspace_member_role` | `owner`, `admin`, `member` | `workspace_members.role` (mặc định `member`) |
 | `chatbot_status` | `active`, `inactive`, `training` | `chatbots.status` (mặc định `active`) |
 | `knowledge_base_status` | `pending`, `processing`, `ready`, `error` | `knowledge_bases.status` (mặc định `pending`) |
@@ -307,13 +307,13 @@ Bảng này được tạo bởi script `db:setup:models` (`apps/api/src/db/seed
 
    Lệnh này nằm trong `try/catch` và chỉ ghi `console.warn` nếu lỗi — nghĩa là API vẫn chạy nhưng embedding sẽ được ghi dưới dạng text và tìm kiếm (`::vector` cast) sẽ hỏng. Cần đảm bảo PostgreSQL có extension `pgvector` (image trong compose đã có sẵn) và user có quyền `ALTER TABLE`.
 
-2. **Chưa có file migration.** `apps/api/drizzle/meta/_journal.json` là `{"version":"7","dialect":"postgresql","entries":[]}` — không có bản ghi migration nào. Không thể rollback, không thể tái lập schema theo phiên bản.
+2. **Enum `plan` có giá trị cũ.** Migration `0002_sync-plan-enum` bổ sung các gói hiện tại và giữ `pro`, `enterprise` để không làm mất dữ liệu workspace cũ.
 
 3. **`documents.raw_text` lưu trùng nội dung đã chunk.** Cùng một nội dung nằm trong `raw_text` và trong các dòng `document_chunks.content`, làm tăng dung lượng đáng kể.
 
 4. **`usage_logs.conversation_id` không có FK.** Khi hội thoại bị xoá (cascade theo chatbot), log vẫn còn và giữ UUID không còn tồn tại.
 
-5. **`workspaces.monthly_token_limit` và `plan` chưa được enforce.** Cột tồn tại và được trả trong `GET /workspaces`, nhưng không có đoạn mã nào so sánh với `usage_logs`.
+5. **Giới hạn gói dịch vụ được enforce theo token và số chatbot.** Chat, truy vấn embedding và nạp tài liệu kiểm tra `monthly_token_limit`; tạo chatbot kiểm tra giới hạn theo `plan`. Số tin nhắn trong cấu hình gói là ước tính tham khảo, không phải hạn mức riêng.
 
 6. **`chatbots.status` được kiểm tra nhưng không đổi được qua API.** `streamRagReply` trả lỗi `Chatbot is not active` khi `status !== 'active'`; tuy nhiên schema PATCH của route không có trường `status`, và `GET /chat/widget-config` không kiểm tra `status`.
 
@@ -367,9 +367,9 @@ Mở Drizzle Studio theo cùng cấu hình kết nối.
 3. Nếu là cột kiểu vector: khai báo tạm `text`, rồi bổ sung `ALTER TABLE ... TYPE vector(<n>)` vào script khởi tạo (hoặc chạy tay) — theo đúng cách `embedding` đang làm.
 4. Cập nhật tài liệu này và `docs/API.md` nếu cột xuất hiện trong response.
 
-### 6.5. Khi cần chuyển sang migration có version
+### 6.5. Migration có version
 
-Hiện trạng chưa có migration. Khi cần:
+Các migration có version nằm trong `apps/api/drizzle`. Với database có lịch sử migration tương ứng:
 
 ```bash
 # sinh migration từ schema hiện tại
@@ -377,6 +377,12 @@ pnpm --filter @botflow-ai/api exec drizzle-kit generate
 
 # áp migration
 pnpm --filter @botflow-ai/api exec drizzle-kit migrate
+```
+
+Database dev được khởi tạo bằng `db:push` có thể cập nhật schema bằng:
+
+```bash
+pnpm --filter @botflow-ai/api db:push
 ```
 
 Sau khi chuyển, phải giữ lại bước `CREATE EXTENSION IF NOT EXISTS vector` và `ALTER ... TYPE vector(768)` (đưa vào migration SQL) để môi trường mới tái lập được đúng kiểu cột.

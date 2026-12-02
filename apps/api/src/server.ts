@@ -10,6 +10,7 @@ import knowledgeRoutes from './modules/knowledge/knowledge.routes.js';
 import chatRoutes from './modules/chat/chat.routes.js';
 import { startRagWorker } from './modules/knowledge/rag.service.js';
 import analyticsRoutes from './modules/analytics/analytics.routes.js';
+import billingRoutes from './modules/billing/billing.routes.js';
 
 export const app = Fastify({
   logger: {
@@ -52,6 +53,7 @@ await app.register(chatbotsRoutes, { prefix: '/api/v1/chatbots' });
 await app.register(knowledgeRoutes, { prefix: '/api/v1/knowledge' });
 await app.register(chatRoutes, { prefix: '/api/v1/chat' });
 await app.register(analyticsRoutes, { prefix: '/api/v1/analytics' });
+await app.register(billingRoutes, { prefix: '/api/v1/billing' });
 
 app.get('/health', async () => ({ status: 'ok', timestamp: new Date().toISOString() }));
 

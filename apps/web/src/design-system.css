@@ -23,6 +23,7 @@
   --bf-border: #e2e8f0;
   --bf-focus: rgba(37, 99, 235, 0.32);
   --bf-shadow-card: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --bf-page-section-gap: 0;
 }
 
 html {
@@ -128,15 +129,11 @@ th {
 
 .botflow-page {
   display: grid;
-  gap: 1.25rem;
+  gap: var(--bf-page-section-gap);
 }
 
-.botflow-list-page {
-  gap: 0;
-}
-
-.botflow-detail-page {
-  gap: 0;
+.botflow-page > :not(.botflow-page-header) {
+  margin-block-start: 0;
 }
 
 .botflow-page-header {
@@ -146,7 +143,7 @@ th {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin: -1rem -1rem 0;
+  margin: 0;
   padding: 0.5rem 1.25rem;
   border-bottom: 1px solid var(--bf-border);
   background: var(--bf-surface);
@@ -327,12 +324,6 @@ th {
   height: 1.75rem;
 }
 
-@media (min-width: 640px) {
-  .botflow-page-header {
-    margin: -1.5rem -1.5rem 0;
-  }
-}
-
 @media (min-width: 840px) {
   .botflow-card-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -351,12 +342,6 @@ th {
 @media (min-width: 1280px) {
   .botflow-card-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1024px) {
-  .botflow-page-header {
-    margin: -2rem -2rem 0;
   }
 }
 

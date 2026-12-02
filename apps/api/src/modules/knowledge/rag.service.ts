@@ -1,10 +1,17 @@
 import { Queue, Worker, type Job } from 'bullmq';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db } from '../../db/index.js';
-import { chatbots, documentChunks, documents, knowledgeBases } from '../../db/schema.js';
+import {
+  chatbots,
+  documentChunks,
+  documents,
+  knowledgeBases,
+  usageLogs,
+} from '../../db/schema.js';
+import { assertWorkspaceTokenQuota } from '../analytics/analytics.service.js';
 import { getChatbotInWorkspace, listChatbotsByWorkspace } from '../chatbots/chatbots.service.js';
-import { chunkText } from './chunker.js';
-import { embedSingleText, embedTextsBatch } from './embeddings.js';
+import { chunkText, estimateTokens } from './chunker.js';
+import { EMBEDDING_MODEL, embedSingleText, embedTextsBatch } from './embeddings.js';
 
 export const RAG_QUEUE_NAME = 'rag-document-processing';
 
@@ -177,6 +184,11 @@ export async function ingestRawTextDocument(input: {
   content: string;
 }) {
   await getChatbotInWorkspace(input.chatbotId, input.workspaceId);
+  const expectedEmbeddingTokens = chunkText(input.content).reduce(
+    (total, chunk) => total + chunk.tokenCount,
+    0
+  );
+  await assertWorkspaceTokenQuota(input.workspaceId, expectedEmbeddingTokens);
 
   const [kb] = await db
     .select()
@@ -269,7 +281,17 @@ export async function searchSimilarChunks(input: {
   await getChatbotInWorkspace(input.chatbotId, input.workspaceId);
 
   const topK = Math.min(Math.max(input.limit ?? 5, 1), 20);
+  const queryTokens = estimateTokens(input.query);
+  await assertWorkspaceTokenQuota(input.workspaceId, queryTokens);
   const queryVector = await embedSingleText(input.query, 'RETRIEVAL_QUERY');
+  if (queryTokens > 0) {
+    await db.insert(usageLogs).values({
+      workspaceId: input.workspaceId,
+      chatbotId: input.chatbotId,
+      model: EMBEDDING_MODEL,
+      tokensUsed: queryTokens,
+    });
+  }
   const vectorLiteral = `[${queryVector.join(',')}]`;
 
   const distanceExpr = sql<number>`(${documentChunks.embedding}::vector <=> ${vectorLiteral}::vector)`;

@@ -14,11 +14,22 @@ function getStartOfCurrentMonth(): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0));
 }
 
+export function exceedsWorkspaceTokenQuota(
+  usedTokens: number,
+  monthlyTokenLimit: number,
+  requestedTokens: number
+): boolean {
+  return usedTokens >= monthlyTokenLimit || requestedTokens > monthlyTokenLimit - usedTokens;
+}
+
 /**
  * Kiểm tra hạn mức token tháng của Workspace trước khi gọi AI.
  * Ném lỗi 429 nếu đã hết hạn mức.
  */
-export async function assertWorkspaceTokenQuota(workspaceId: string) {
+export async function assertWorkspaceTokenQuota(
+  workspaceId: string,
+  requestedTokens = 0
+) {
   const [ws] = await db
     .select({
       id: workspaces.id,
@@ -50,9 +61,9 @@ export async function assertWorkspaceTokenQuota(workspaceId: string) {
 
   const usedTokens = Number(usage?.totalTokens ?? 0);
 
-  if (usedTokens >= ws.monthlyTokenLimit) {
+  if (exceedsWorkspaceTokenQuota(usedTokens, ws.monthlyTokenLimit, requestedTokens)) {
     const err = new Error(
-      `Workspace đã sử dụng hết hạn mức ${ws.monthlyTokenLimit.toLocaleString('vi-VN')} token trong tháng này.`
+      `Workspace đã hết hoặc không đủ hạn mức ${ws.monthlyTokenLimit.toLocaleString('vi-VN')} token trong tháng này.`
     ) as Error & { statusCode?: number; code?: string };
     err.statusCode = 429;
     err.code = 'TOKEN_QUOTA_EXCEEDED';

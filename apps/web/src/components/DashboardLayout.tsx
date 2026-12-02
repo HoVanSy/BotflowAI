@@ -3,7 +3,7 @@ import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../lib/api';
 import { Bot, LogOut, Layers, Menu, X, Settings, BarChart3, MessageCircle } from 'lucide-react';
-
+import {CreditCard, Check, Sparkles} from 'lucide-react';
 export function DashboardLayout() {
   const { user, workspaces, currentWorkspace, selectWorkspace, logout } = useAuth();
   const location = useLocation();
@@ -157,6 +157,19 @@ export function DashboardLayout() {
             <BarChart3 className="w-4 h-4 shrink-0" aria-hidden="true" />
             Thống kê
           </Link>
+
+          <Link
+            to="/billing"
+            onClick={() => setMobileMenuOpen(false)}
+            className={`flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+              location.pathname.startsWith('/billing')
+                ? 'bg-blue-50 text-blue-700'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
+             Gói & Nâng cấp
+          </Link>
           
         </nav>
       </div>
@@ -235,7 +248,7 @@ export function DashboardLayout() {
 
       {/* Main Content */}
       <main id="main-content" className="min-h-0 flex-1 min-w-0 overflow-y-auto overscroll-contain">
-        <div className="max-w-6xl mx-auto p-4 sm:p-6 lg:p-8">
+        <div className="w-full px-3">
           <Outlet />
         </div>
       </main>

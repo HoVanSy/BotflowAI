@@ -17,7 +17,15 @@ import {
 // Enums
 // ─────────────────────────────────────────────
 
-export const planEnum = pgEnum('plan', ['free', 'pro', 'enterprise']);
+export const planEnum = pgEnum('plan', [
+  'free',
+  'pro',
+  'enterprise',
+  'basic',
+  'standard',
+  'edition',
+  'premium',
+]);
 
 export const workspaceMemberRoleEnum = pgEnum('workspace_member_role', [
   'owner',

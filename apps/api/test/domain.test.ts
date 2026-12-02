@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeDomain } from '../src/modules/chatbots/chatbots.service.js';
+import { exceedsWorkspaceTokenQuota } from '../src/modules/analytics/analytics.service.js';
 import { DEFAULT_MODEL_ID, normalizeModelId } from '../src/modules/models/models.service.js';
 
 test('normalizeDomain lấy hostname từ URL đầy đủ', () => {
@@ -36,4 +37,10 @@ test('normalizeModelId thay model Gemini đã ngừng hỗ trợ bằng model m�
 
 test('normalizeModelId giữ nguyên model khác', () => {
   assert.equal(normalizeModelId('custom-model'), 'custom-model');
+});
+
+test('hạn mức token cho phép mức dùng đúng bằng quota nhưng chặn vượt quota', () => {
+  assert.equal(exceedsWorkspaceTokenQuota(90, 100, 10), false);
+  assert.equal(exceedsWorkspaceTokenQuota(90, 100, 11), true);
+  assert.equal(exceedsWorkspaceTokenQuota(100, 100, 0), true);
 });

@@ -124,7 +124,7 @@ export function InboxPage() {
   const selected = conversations.find((item) => item.id === selectedId);
 
   return (
-    <div className="-m-4 flex h-[calc(100dvh-3.5rem)] flex-col overflow-hidden text-slate-800 sm:-m-6 sm:h-[calc(100dvh-3.5rem)] lg:-m-8 lg:h-dvh">
+    <div className="flex h-[calc(100dvh-3.5rem)] flex-col overflow-hidden text-slate-800 lg:h-dvh">
       <header className="botflow-page-header !mx-0 !mt-0 mb-3 shrink-0">
         <div className="flex min-w-0 items-center gap-2.5">
           <div

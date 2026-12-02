@@ -46,7 +46,8 @@ botflow-ai/
 ├── apps/
 │   ├── api/                          # @botflow-ai/api
 │   │   ├── drizzle/
-│   │   │   └── meta/_journal.json    # rỗng — chưa sinh migration nào
+│   │   │   ├── 0002_sync-plan-enum.sql
+│   │   │   └── meta/_journal.json    # lịch sử migration có version
 │   │   ├── drizzle.config.ts         # drizzle-kit push / studio
 │   │   ├── src/
 │   │   │   ├── index.ts              # entry: đọc PORT/HOST, listen
@@ -144,7 +145,7 @@ pnpm install
 cp .env.example apps/api/.env        # rồi điền JWT_SECRET và GEMINI_API_KEY
 cp apps/web/.env.example apps/web/.env
 
-# 4. Áp schema vào database (drizzle-kit push, không có file migration)
+# 4. Áp schema vào database dev
 pnpm --filter @botflow-ai/api db:push
 
 # 5. Seed model mặc định và cập nhật chatbot đang lưu model cũ

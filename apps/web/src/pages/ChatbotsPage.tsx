@@ -142,7 +142,7 @@ export function ChatbotsPage() {
           <div
             aria-busy="true"
             aria-label="Đang tải danh sách chatbot"
-            className="botflow-card-grid"
+            className="botflow-card-grid py-3"
           >
             {[1, 2, 3].map((n) => (
               <div
@@ -187,7 +187,7 @@ export function ChatbotsPage() {
             )}
           </div>
         ) : (
-          <div className="botflow-card-grid">
+          <div className="botflow-card-grid py-3">
             {chatbots.map((bot) => (
               <div
                 key={bot.id}

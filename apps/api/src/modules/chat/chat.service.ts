@@ -162,7 +162,6 @@ export async function streamRagReply(input: {
   }
 
   await verifyDomainAllowlist(bot.id, input.originHeader);
-  await assertWorkspaceTokenQuota(bot.workspaceId);
 
   const conversation = await getOrCreateConversation({
     chatbotId: bot.id,
@@ -170,14 +169,13 @@ export async function streamRagReply(input: {
   });
 
   const userTokens = estimateTokens(input.message);
-  await saveMessage({
-    conversationId: conversation.id,
-    role: 'user',
-    content: input.message,
-    tokensUsed: userTokens,
-  });
-
   if (conversation.status === 'waiting_human' || conversation.status === 'human') {
+    await saveMessage({
+      conversationId: conversation.id,
+      role: 'user',
+      content: input.message,
+      tokensUsed: userTokens,
+    });
     return {
       conversationId: conversation.id,
       messageId: null,
@@ -189,7 +187,7 @@ export async function streamRagReply(input: {
     };
   }
 
-  const history = await getRecentHistory(conversation.id, 8);
+  const history = await getRecentHistory(conversation.id, 7);
   const retrieved = await searchSimilarChunks({
     workspaceId: bot.workspaceId,
     chatbotId: bot.id,
@@ -216,10 +214,29 @@ Quy tắc trả lời:
 TÀI LIỆU THAM KHẢO:
 ${contextBlock}`;
 
-  const contents = history.map((m) => ({
-    role: m.role === 'assistant' ? 'model' : 'user',
-    parts: [{ text: m.content }],
-  }));
+  const contents = [
+    ...history.map((m) => ({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: m.content }],
+    })),
+    { role: 'user', parts: [{ text: input.message }] },
+  ];
+
+  const inputTokens =
+    estimateTokens(systemInstruction) +
+    contents.reduce((total, message) => total + estimateTokens(message.parts[0].text), 0);
+  const tokenQuota = await assertWorkspaceTokenQuota(bot.workspaceId, inputTokens + 1);
+  const maxOutputTokens = Math.min(
+    bot.maxTokens ?? 4096,
+    tokenQuota.remainingTokens - inputTokens
+  );
+
+  await saveMessage({
+    conversationId: conversation.id,
+    role: 'user',
+    content: input.message,
+    tokensUsed: userTokens,
+  });
 
   const apiKey = getGeminiApiKey();
   const modelName = normalizeModelId(bot.modelName);
@@ -230,7 +247,7 @@ ${contextBlock}`;
     contents,
     generationConfig: {
       temperature: bot.temperature ?? 0.3,
-      maxOutputTokens: bot.maxTokens ?? 4096,
+      maxOutputTokens,
       thinkingConfig: {
         thinkingLevel: 'LOW',
       },
@@ -310,7 +327,7 @@ ${contextBlock}`;
 
   const elapsedMs = Date.now() - startedAt;
   const outputTokens = estimateTokens(fullReply);
-  const totalTokens = userTokens + outputTokens;
+  const totalTokens = inputTokens + outputTokens;
 
   const assistantMsg = await saveMessage({
     conversationId: conversation.id,
